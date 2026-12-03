@@ -54,7 +54,9 @@ export const OBSTACLE_CONFIG = {
   MAX_HEIGHT: 300,
 
   // Types
-  CORAL_CHANCE: 0.7,         // 70% coral, 30% jellyfish
+  MINE_CHANCE: 1 / 8,        // One obstacle in eight is a sea mine
+  CORAL_CHANCE: 0.7,         // Of the rest: 70% coral, 30% jellyfish
+  MINE_RADIUS: 26,
 } as const;
 
 export const SCORE_CONFIG = {

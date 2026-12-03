@@ -40,15 +40,11 @@
   svg.px{display:block;shape-rendering:crispEdges}
 
   /* gameplay */
-  .play{padding:0;background:#0f2f6b;background-image:none}
-  .play .band{position:absolute;left:0;right:0}
-  .pipe{position:absolute;width:72px;background:#e76e55;box-shadow:inset 12px 0 0 #f29b88,inset -12px 0 0 #b84a36;border:4px solid #05081a}
-  .pipe .cap{position:absolute;left:-12px;right:-12px;height:28px;background:#e76e55;box-shadow:inset 0 8px 0 #f29b88,inset -12px 0 0 #b84a36;border:4px solid #05081a}
-  .bub{position:absolute;background:#bfe3ff}
+  .play{padding:0;background:#072445;background-image:none}
+  canvas.scene{position:absolute;left:0;top:0;image-rendering:pixelated}
   .hud{position:absolute;inset:0;padding:20px 16px}
-  .floor{position:absolute;left:0;right:0;bottom:0;height:44px;background:#05081a;border-top:8px solid #1c3f86}
-  .lineup{margin-top:24px;width:1632px;height:300px;position:relative;overflow:hidden;background:#0f2f6b}
-  .lineup .tag{position:absolute;bottom:58px;text-align:center;font-size:10px;line-height:1.7}
+  .lineup{margin-top:24px;width:1632px;height:300px;position:relative;overflow:hidden;background:#072445}
+  .lineup .tag{position:absolute;top:14px;text-align:center;font-size:10px;line-height:1.7;text-shadow:2px 2px 0 #05081a}
 </style>
 </head>
 <body>
@@ -139,25 +135,82 @@ const select = `<div class="phone">
   <div class="stack"><button class="nes-btn is-primary lg">PLAY</button></div>
 </div>`;
 
-const bands = ['#16408a', '#13397c', '#10326f', '#0d2b61', '#0a2453', '#081d45'];
-const sea = (h) => bands.map((c, i) => `<div class="band" style="top:${Math.round(i * h / 6)}px;height:${Math.ceil(h / 6)}px;background:${c}"></div>`).join('');
-const pipe = (x, top, h, capAt) => `<div class="pipe" style="left:${x}px;top:${top}px;height:${h}px"><div class="cap" style="${capAt}:-4px"></div></div>`;
-const bubbles = (pts) => pts.map(([x, y, s]) => `<div class="bub" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px"></div>`).join('');
+// ---- pixel scene: background, coral and rock obstacles, sea mines -------------------------
+const hash = (n) => { let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); return (x ^ (x >>> 16)) >>> 0; };
+const INK = '#05081a';
+function drawScene(canvas, W, H, k, things) {
+  canvas.width = W; canvas.height = H; canvas.style.width = W * k + 'px'; canvas.style.height = H * k + 'px';
+  const x = canvas.getContext('2d');
+  const R = (c, X, Y, w = 1, h = 1) => { x.fillStyle = c; x.fillRect(Math.round(X), Math.round(Y), w, h); };
+  const FLOOR = H - 8;
+  // water, lighter near the surface
+  const water = ['#2a86b8', '#2277ab', '#1b689c', '#15598c', '#104a7a', '#0c3c68', '#092f56', '#072445'];
+  water.forEach((c, i) => R(c, 0, Math.round(i * FLOOR / water.length), W, Math.ceil(FLOOR / water.length) + 1));
+  // light rays from the surface
+  for (let i = 0; i < Math.ceil(W / 22) + 1; i++) for (let y = 0; y < FLOOR * 0.62; y++) {
+    x.fillStyle = `rgba(190,235,255,${0.10 * (1 - y / (FLOOR * 0.62))})`;
+    x.fillRect(i * 22 - 8 + Math.floor(y / 3), y, 5 + (i % 2) * 3, 1);
+  }
+  // far and near rock silhouettes
+  const ridge = (color, base, amp, seed, step) => { let h = base; for (let X = 0; X < W; X++) { if (X % step === 0) h = base + (hash(seed + X) % amp); R(color, X, FLOOR - h, 1, h); } };
+  ridge('#0d3760', 14, 16, 11, 7);
+  ridge('#0a2a4d', 6, 12, 47, 5);
+  // small fish in the distance
+  for (let i = 0; i < Math.ceil(W / 26); i++) { const fx = hash(i * 7 + 3) % W, fy = 20 + hash(i * 13 + 5) % Math.max(10, FLOOR - 70); R('#0f4674', fx, fy, 3, 2); R('#0f4674', fx - 1, fy, 1, 1); R('#0f4674', fx - 1, fy + 1, 1, 1); }
+  // kelp
+  for (let i = 0; i < Math.ceil(W / 17); i++) { const kx = 4 + i * 17 + hash(i + 90) % 9, kh = 12 + hash(i + 200) % 22; for (let y = 0; y < kh; y++) { const wob = (Math.floor((y + i) / 3) % 2) ? 1 : 0; R('#1c7448', kx + wob, FLOOR - y, 2, 1); if (y % 4 === 1) R('#35b06e', kx + wob + (y % 8 === 1 ? 2 : -1), FLOOR - y, 1, 1); } }
+  // sand
+  R('#c9a86a', 0, FLOOR, W, 8); R('#ead7a0', 0, FLOOR, W, 1);
+  for (let i = 0; i < W * 0.9; i++) R(i % 3 ? '#a8874f' : '#ead7a0', hash(i + 500) % W, FLOOR + 2 + hash(i + 900) % 6);
+  for (let i = 0; i < Math.ceil(W / 30); i++) { const sx = hash(i + 700) % W; R('#f3b8c4', sx, FLOOR + 2, 2, 1); R('#f3b8c4', sx - 1, FLOOR + 3, 4, 1); }
+  // bubbles
+  for (let i = 0; i < Math.ceil(W / 12); i++) { const bx = hash(i + 31) % W, by = hash(i + 77) % FLOOR; R('rgba(220,244,255,.8)', bx, by, 1 + (i % 3 === 0), 1 + (i % 3 === 0)); }
+
+  const rock = (cx, bottom) => { // hangs from the top
+    for (let y = 0; y < bottom; y++) { const t = y / bottom, hw = Math.max(1, Math.round(8 - 6 * t * t) + (hash(cx * 31 + (y >> 2)) % 2));
+      R(INK, cx - hw - 1, y, hw * 2 + 2, 1); R('#42578a', cx - hw, y, hw * 2, 1); R('#6c83bb', cx - hw, y, Math.max(1, Math.round(hw * 0.5)), 1); R('#283a66', cx + Math.round(hw * 0.4), y, hw - Math.round(hw * 0.4), 1);
+      if (hash(cx + y * 17) % 9 === 0) R('#283a66', cx - 1, y, 2, 1); }
+    R(INK, cx - 1, bottom, 2, 1);
+  };
+  const coral = (cx, top) => { // grows from the sand
+    for (let y = FLOOR - 1; y >= top; y--) { const up = y - top, hw = Math.min(6, 2 + Math.floor(up / 2)) + (hash(cx * 13 + (y >> 2)) % 2);
+      R(INK, cx - hw - 1, y, hw * 2 + 2, 1); R('#e76e55', cx - hw, y, hw * 2, 1); R('#f7a593', cx - hw, y, 2, 1); R('#b84a36', cx + hw - 2, y, 2, 1);
+      if (hash(cx + y * 7) % 6 === 0) R('#f7a593', cx - 1 + hash(y) % 3, y, 1, 1); }
+    R(INK, cx - 2, top - 1, 4, 1);
+    for (let i = 0, y = FLOOR - 9; y > top + 8; y -= 11, i++) { const dir = i % 2 ? 1 : -1, bx = cx + dir * 7;   // side branches
+      for (let j = 0; j < 5; j++) { R(INK, bx + dir * j - 1, y - j - 1, 3, 3); }
+      for (let j = 0; j < 5; j++) { R('#e76e55', bx + dir * j, y - j, 1, 2); }
+      R('#f7a593', bx + dir * 4, y - 5, 1, 1); }
+  };
+  const mine = (cx, cy) => {
+    for (let y = cy + 6; y < FLOOR; y++) R(y % 3 === 0 ? '#3b4560' : '#9aa6c2', cx - (y % 3 === 0 ? 1 : 0), y, y % 3 === 0 ? 2 : 1, 1);  // chain
+    R('#5b6680', cx - 3, FLOOR - 2, 6, 2); R(INK, cx - 4, FLOOR - 3, 8, 1);                                              // anchor block
+    const spikes = [[0, -8], [0, 7], [-8, 0], [7, 0], [-6, -6], [5, -6], [-6, 5], [5, 5]];
+    spikes.forEach(([dx, dy]) => { R(INK, cx + dx - 1, cy + dy - 1, 3, 3); });
+    for (let y = -6; y <= 6; y++) for (let X = -6; X <= 6; X++) if (X * X + y * y <= 42) R(INK, cx + X, cy + y);
+    for (let y = -5; y <= 5; y++) for (let X = -5; X <= 5; X++) if (X * X + y * y <= 28) R(X + y < -3 ? '#59647f' : X + y > 4 ? '#161b2b' : '#2b3349', cx + X, cy + y);
+    spikes.forEach(([dx, dy]) => { R('#8c97b3', cx + dx, cy + dy); });
+    R('#aab4cf', cx - 3, cy - 3, 2, 1); R('#aab4cf', cx - 3, cy - 2, 1, 1);
+    R('#ff4d4d', cx - 1, cy - 1, 2, 2); R('#ffd0d0', cx - 1, cy - 1, 1, 1);                                              // warning light
+  };
+  const animal = (id, X, Y) => { const m = MAPS[id], fill = { ...m.colors, k: '#111', e: '#fff' }; m.rows.forEach((row, ry) => [...row].forEach((c, rx) => { if (c !== '.') R(fill[c], X + rx, Y + ry); })); };
+  things.forEach((t) => {
+    if (t.type === 'gap') { rock(t.x, t.top); coral(t.x, t.bottom); }
+    if (t.type === 'mine') mine(t.x, t.y);
+    if (t.type === 'animal') animal(t.id, t.x, t.y);
+  });
+}
 
 const play = `<div class="phone play">
-  ${sea(844)}
-  ${pipe(296, -8, 250, 'bottom')}${pipe(296, 470, 330, 'top')}
-  ${bubbles([[60, 300, 8], [76, 268, 4], [150, 560, 8], [330, 640, 4], [40, 700, 4], [200, 140, 8]])}
-  <div class="floor"></div>
-  <div style="position:absolute;left:70px;top:330px">${sprite('seal', 5)}</div>
+  <canvas id="playScene" class="scene"></canvas>
   <div class="hud vbox">
     <div class="hbox" style="justify-content:space-between;align-items:flex-start">
       <button class="nes-btn" aria-label="Pause" style="padding:6px 10px">II</button>
-      <span></span>
+      <p class="small" style="color:#fff;text-shadow:2px 2px 0 #05081a">HI ${pad(52)}</p>
     </div>
-    <div class="vbox center" style="margin-top:-6px"><div class="score" style="font-size:40px;margin-right:60px">${pad(37)}</div><p class="small" style="color:#fff;margin-right:60px">HI ${pad(52)}</p></div>
+    <div class="vbox center" style="margin-top:-18px"><div class="score" style="font-size:40px;margin-right:96px;text-shadow:4px 4px 0 #05081a">${pad(37)}</div></div>
     <div class="grow"></div>
-    <div class="hbox" style="justify-content:space-between;margin-bottom:52px"><p class="small" style="color:#fff">&lt; SWIM UP</p><p class="small" style="color:#fff">DIVE &gt;</p></div>
+    <div class="hbox" style="justify-content:space-between;margin-bottom:56px"><p class="small" style="color:#fff;text-shadow:2px 2px 0 #05081a">&lt; SWIM UP</p><p class="small" style="color:#fff;text-shadow:2px 2px 0 #05081a">DIVE &gt;</p></div>
   </div>
 </div>`;
 
@@ -183,16 +236,19 @@ const over = `<div class="phone">
 
 document.getElementById('screens').innerHTML = menu + select + play + over;
 
-const lineup = [['otter', 'SMALL', 330], ['seal', 'MEDIUM', 640], ['sealion', 'LARGE', 980]];
-document.getElementById('lineup').innerHTML = sea(300) +
-  pipe(120, -8, 110, 'bottom') + pipe(120, 210, 120, 'top') + pipe(1380, -8, 80, 'bottom') + pipe(1380, 190, 140, 'top') +
-  bubbles([[260, 60, 8], [540, 200, 4], [860, 50, 8], [1250, 120, 4]]) +
-  `<div class="floor"></div>` +
-  lineup.map(([id, size, x]) => {
-    const m = MAPS[id], w = m.rows[0].length * 9, h = m.rows.length * 9;
-    return `<div style="position:absolute;left:${x}px;top:${Math.round(128 - h / 2)}px">${sprite(id, 9)}</div>
-    <div class="tag" style="left:${x}px;width:${w}px"><span class="gold">${size}</span><br>${m.rows[0].length} x ${m.rows.length} PIXELS</div>`;
-  }).join('');
+const lineup = [['otter', 'SMALL', 70], ['seal', 'MEDIUM', 120], ['sealion', 'LARGE', 175]];
+document.getElementById('lineup').innerHTML = `<canvas id="lineScene" class="scene"></canvas>` +
+  lineup.map(([id, size, x]) => { const m = MAPS[id]; return `<div class="tag" style="left:${x * 6 - 60}px;width:${m.rows[0].length * 6 + 120}px"><span class="gold">${size}</span> ${m.rows[0].length} x ${m.rows.length}</div>`; }).join('') +
+  `<div class="tag" style="left:${232 * 6 - 110}px;width:220px"><span class="gold">SEA MINE</span> 1 IN 8</div>`;
+drawScene(document.getElementById('playScene'), 78, 169, 5, [
+  { type: 'gap', x: 62, top: 46, bottom: 104 },
+  { type: 'animal', id: 'seal', x: 12, y: 68 },
+]);
+drawScene(document.getElementById('lineScene'), 272, 50, 6, [
+  { type: 'gap', x: 24, top: 9, bottom: 30 },
+  ...lineup.map(([id, , x]) => ({ type: 'animal', id, x, y: 22 - Math.round(MAPS[id].rows.length / 2) })),
+  { type: 'mine', x: 232, y: 18 },
+]);
 document.body.dataset.ready = '1';
 </script>
 </body>

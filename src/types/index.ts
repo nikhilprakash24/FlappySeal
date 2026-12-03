@@ -27,6 +27,7 @@ export interface ObstacleConfig {
 export enum ObstacleType {
   CORAL = 'coral',
   JELLYFISH = 'jellyfish',
+  MINE = 'mine',
 }
 
 export enum GameState {

@@ -1,7 +1,7 @@
 /**
  * Obstacle Entity
  *
- * Represents a single obstacle (coral or jellyfish) in the game.
+ * Represents a single obstacle (coral, jellyfish or sea mine) in the game.
  * Handles its own rendering and provides collision bounds.
  */
 
@@ -46,7 +46,9 @@ export class Obstacle {
     this.topObstacle.clear();
     this.bottomObstacle.clear();
 
-    if (this.type === ObstacleType.CORAL) {
+    if (this.type === ObstacleType.MINE) {
+      this.drawMine(this.topObstacle);
+    } else if (this.type === ObstacleType.CORAL) {
       this.drawCoral(this.topObstacle, this.x, 0, topHeight, false);
       this.drawCoral(this.bottomObstacle, this.x, bottomY, bottomHeight, true);
     } else {
@@ -220,6 +222,58 @@ export class Obstacle {
   }
 
   /**
+   * Draw a sea mine floating at the gap centre, tethered to the seabed.
+   * Only the mine itself is solid; the chain is decoration, so the player can pass above or below.
+   */
+  private drawMine(graphics: Phaser.GameObjects.Graphics): void {
+    const cx = this.x + OBSTACLE_CONFIG.WIDTH / 2;
+    const cy = this.gapY;
+    const r = OBSTACLE_CONFIG.MINE_RADIUS;
+
+    // Chain and anchor
+    for (let y = cy + r; y < GAME_CONFIG.HEIGHT - 10; y += 12) {
+      graphics.lineStyle(3, 0x9aa6c2, 1);
+      graphics.strokeEllipse(cx, y + 6, 6, 12);
+    }
+    graphics.fillStyle(0x5b6680, 1);
+    graphics.fillRect(cx - 14, GAME_CONFIG.HEIGHT - 12, 28, 12);
+
+    // Spikes
+    graphics.fillStyle(0x161b2b, 1);
+    for (let i = 0; i < 8; i++) {
+      const angle = (Math.PI / 4) * i;
+      const tipX = cx + Math.cos(angle) * (r + 9);
+      const tipY = cy + Math.sin(angle) * (r + 9);
+      graphics.fillCircle(tipX, tipY, 5);
+      graphics.lineStyle(6, 0x161b2b, 1);
+      graphics.lineBetween(cx, cy, tipX, tipY);
+    }
+
+    // Body
+    graphics.fillStyle(0x161b2b, 1);
+    graphics.fillCircle(cx, cy, r);
+    graphics.fillStyle(0x2b3349, 1);
+    graphics.fillCircle(cx - 2, cy - 2, r - 4);
+    graphics.fillStyle(0x59647f, 1);
+    graphics.fillCircle(cx - r * 0.35, cy - r * 0.35, r * 0.3);
+
+    // Blinking warning light
+    const lit = Math.floor(Date.now() / 300) % 2 === 0;
+    graphics.fillStyle(lit ? 0xff4d4d : 0x7a1f1f, 1);
+    graphics.fillCircle(cx, cy, 6);
+  }
+
+  private getMineBounds(): Bounds {
+    const r = OBSTACLE_CONFIG.MINE_RADIUS;
+    return {
+      x: this.x + OBSTACLE_CONFIG.WIDTH / 2 - r,
+      y: this.gapY - r,
+      width: r * 2,
+      height: r * 2,
+    };
+  }
+
+  /**
    * Update obstacle position
    */
   update(scrollSpeed: number): void {
@@ -249,6 +303,9 @@ export class Obstacle {
    * Get collision bounds for top obstacle
    */
   getTopBounds(): Bounds {
+    if (this.type === ObstacleType.MINE) {
+      return this.getMineBounds();
+    }
     return {
       x: this.x,
       y: 0,
@@ -261,6 +318,9 @@ export class Obstacle {
    * Get collision bounds for bottom obstacle
    */
   getBottomBounds(): Bounds {
+    if (this.type === ObstacleType.MINE) {
+      return { x: this.x, y: 0, width: 0, height: 0 };
+    }
     return {
       x: this.x,
       y: this.gapY + this.gapSize / 2,

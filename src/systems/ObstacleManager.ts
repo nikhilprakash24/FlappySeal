@@ -111,9 +111,12 @@ export class ObstacleManager {
       }
 
       // Random obstacle type
-      const type = Math.random() < OBSTACLE_CONFIG.CORAL_CHANCE
-        ? ObstacleType.CORAL
-        : ObstacleType.JELLYFISH;
+      let type = ObstacleType.MINE;
+      if (Math.random() >= OBSTACLE_CONFIG.MINE_CHANCE) {
+        type = Math.random() < OBSTACLE_CONFIG.CORAL_CHANCE
+          ? ObstacleType.CORAL
+          : ObstacleType.JELLYFISH;
+      }
 
       // Spawn at right edge of screen
       const x = GAME_CONFIG.WIDTH + 50;
