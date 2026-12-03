@@ -6,6 +6,7 @@
 
 import Phaser from 'phaser';
 import { GAME_CONFIG, UI_CONFIG } from '../config/constants';
+import { storage } from '../utils/storage';
 
 export class MenuScene extends Phaser.Scene {
   private titleText?: Phaser.GameObjects.Text;
@@ -113,19 +114,20 @@ export class MenuScene extends Phaser.Scene {
    */
   private createMenuButtons(): void {
     const buttonConfig = [
-      { text: '⚡ QUICK PLAY', key: 'quickplay', color: '#ff6600', size: 1.2 }, // NEW: Instant start
+      { text: '⚡ QUICK PLAY', key: 'quickplay', color: '#ff6600', size: 1.2 },
       { text: '▶ Play Modes', key: 'play', color: UI_CONFIG.COLORS.SUCCESS, size: 1.0 },
+      { text: '🐾 Select Animal', key: 'character', color: UI_CONFIG.COLORS.SECONDARY, size: 0.9 },
       { text: '🏆 Achievements', key: 'achievements', color: UI_CONFIG.COLORS.WARNING, size: 0.9 },
       { text: '⚙️ Settings', key: 'settings', color: UI_CONFIG.COLORS.SECONDARY, size: 0.9 },
     ];
 
-    const startY = 250;
-    const spacing = 70;
+    // Quick Play is taller than the rest, so it gets extra room below it
+    const buttonYs = [252, 316, 370, 424, 478];
 
     buttonConfig.forEach((config, index) => {
       const button = this.createButton(
         GAME_CONFIG.WIDTH / 2,
-        startY + index * spacing,
+        buttonYs[index],
         config.text,
         config.color,
         () => this.onButtonClick(config.key),
@@ -134,6 +136,9 @@ export class MenuScene extends Phaser.Scene {
       );
       this.buttons.push(button);
     });
+
+    // Show currently selected character
+    this.showSelectedCharacter();
   }
 
   /**
@@ -170,7 +175,7 @@ export class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     container.add([bg, buttonText]);
-    container.setSize(300, 50);
+    container.setSize(baseWidth, baseHeight);
     container.setInteractive({ useHandCursor: true });
 
     // Hover effects
@@ -240,6 +245,9 @@ export class MenuScene extends Phaser.Scene {
         case 'play':
           this.scene.start('ModeSelectionScene');
           break;
+        case 'character':
+          this.scene.start('CharacterSelectScene', { playerTotalScore: storage.getHighScore() });
+          break;
         case 'achievements':
           this.scene.start('AchievementScene');
           break;
@@ -253,10 +261,54 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /**
+   * Show currently selected character
+   */
+  private showSelectedCharacter(): void {
+    // Get selected character from localStorage
+    const selectedId = localStorage.getItem('flappyseal_selected_character') || 'seal';
+
+    // Create a small indicator showing current animal
+    const indicator = this.add.text(
+      GAME_CONFIG.WIDTH / 2,
+      206,
+      `Current: ${this.getCharacterName(selectedId)}`,
+      {
+        fontSize: '18px',
+        color: UI_CONFIG.COLORS.PRIMARY,
+        fontFamily: 'Arial',
+        stroke: '#000000',
+        strokeThickness: 3,
+      }
+    ).setOrigin(0.5);
+
+    // Pulse animation
+    this.tweens.add({
+      targets: indicator,
+      alpha: 0.6,
+      duration: 1500,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  /**
+   * Get character display name from ID
+   */
+  private getCharacterName(id: string): string {
+    switch (id) {
+      case 'otter': return '🦦 Otter';
+      case 'sealion': return '🦭 Sea Lion';
+      case 'seal':
+      default: return '🦭 Seal';
+    }
+  }
+
+  /**
    * Display player stats
    */
   private createStatsDisplay(): void {
-    const container = this.add.container(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT - 100);
+    const container = this.add.container(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT - 45);
 
     // Stats background
     const bg = this.add.graphics();

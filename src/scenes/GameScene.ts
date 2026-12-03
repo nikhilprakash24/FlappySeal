@@ -5,25 +5,31 @@
  */
 
 import Phaser from 'phaser';
+import { Character } from '../entities/Character';
 import { Seal } from '../entities/Seal';
+import { Otter } from '../entities/Otter';
+import { SeaLion } from '../entities/SeaLion';
+import { getCharacterConfig, CharacterType } from '../config/characters';
 import { ObstacleManager } from '../systems/ObstacleManager';
 import { ScoreManager } from '../systems/ScoreManager';
 import { ParticleManager } from '../systems/ParticleManager';
 import { BackgroundManager } from '../systems/BackgroundManager';
 import { AudioManager } from '../systems/AudioManager';
 import { PowerUpSystem, PowerUpType } from '../systems/PowerUpSystem';
+import { TutorialOverlay } from '../systems/TutorialOverlay';
 import { GameMode, GameModeType } from '../modes/GameMode';
 import { EndlessMode } from '../modes/EndlessMode';
 import { ChallengeMode } from '../modes/ChallengeMode';
 import { TimeTrialMode } from '../modes/TimeTrialMode';
 import { ZenMode } from '../modes/ZenMode';
-import { SEAL_CONFIG, UI_CONFIG, GAME_CONFIG, AUDIO_CONFIG } from '../config/constants';
+import { DebugManager } from '../managers/DebugManager';
+import { SEAL_CONFIG, UI_CONFIG, GAME_CONFIG, AUDIO_CONFIG, OBSTACLE_CONFIG } from '../config/constants';
 import { GameState } from '../types';
 import { logger } from '../utils/logger';
 import { errorHandler, ErrorSeverity } from '../utils/errorHandler';
 
 export class GameScene extends Phaser.Scene {
-  private seal?: Seal;
+  private player?: Character;  // Polymorphic: can be Seal, Otter, or SeaLion
   private obstacleManager?: ObstacleManager;
   private scoreManager?: ScoreManager;
   private particleManager?: ParticleManager;
@@ -31,6 +37,8 @@ export class GameScene extends Phaser.Scene {
   private audioManager?: AudioManager;
   private powerUpSystem?: PowerUpSystem;
   private gameMode?: GameMode;
+  private debugManager?: DebugManager;
+  private tutorialOverlay?: TutorialOverlay;
   private modeUI: Phaser.GameObjects.GameObject[] = [];
   private gameState: GameState = GameState.PLAYING;
   private isGameStarted: boolean = false;
@@ -71,7 +79,42 @@ export class GameScene extends Phaser.Scene {
     this.gameMode.init();
   }
 
+  /**
+   * Create character based on selection from registry
+   */
+  private createCharacter(): Character {
+    // Registry holds this session's pick; localStorage holds the pick from earlier sessions
+    const characterType =
+      (this.registry.get('characterType') as CharacterType) ||
+      (localStorage.getItem('flappyseal_selected_character') as CharacterType) ||
+      CharacterType.SEAL;
+
+    const x = SEAL_CONFIG.START_X;
+    const y = SEAL_CONFIG.START_Y;
+
+    // Factory pattern: create appropriate character
+    switch (characterType) {
+      case CharacterType.OTTER:
+        console.log('[GameScene] Creating Otter character');
+        return new Otter(this, x, y);
+
+      case CharacterType.SEALION:
+        console.log('[GameScene] Creating Sea Lion character');
+        return new SeaLion(this, x, y);
+
+      case CharacterType.SEAL:
+      default:
+        console.log('[GameScene] Creating Seal character');
+        return new Seal(this, x, y);
+    }
+  }
+
   create(): void {
+    // Phaser reuses this scene instance, so state from the previous run must be cleared
+    this.isGameStarted = false;
+    this.gameState = GameState.PLAYING;
+    this.modeUI = [];
+
     try {
       logger.info('GameScene initializing', undefined, 'GameScene');
 
@@ -93,8 +136,12 @@ export class GameScene extends Phaser.Scene {
         this.setupPowerUpEvents();
       }
 
-      // Initialize seal
-      this.seal = new Seal(this, SEAL_CONFIG.START_X, SEAL_CONFIG.START_Y);
+      // Initialize player character (polymorphic based on selection)
+      this.player = this.createCharacter();
+
+      // Initialize debug manager for testing and tuning
+      this.debugManager = new DebugManager(this);
+      this.exposeDebugVariables();
 
       // Initialize obstacle manager (only if mode has obstacles)
       if (this.gameMode?.getRules().hasObstacles) {
@@ -114,6 +161,16 @@ export class GameScene extends Phaser.Scene {
 
       // Setup controls
       this.setupControls();
+
+      // First-time player tutorial; the game starts once it is completed or skipped
+      this.tutorialOverlay = new TutorialOverlay(this);
+      const startAfterTutorial = () => {
+        if (!this.isGameStarted) {
+          this.startGame();
+        }
+      };
+      this.events.on('tutorial:complete', startAfterTutorial);
+      this.events.on('tutorial:skipped', startAfterTutorial);
 
       logger.info('GameScene initialized successfully', undefined, 'GameScene');
     } catch (error) {
@@ -193,6 +250,88 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
+   * Expose variables to debug manager for real-time tuning
+   */
+  private exposeDebugVariables(): void {
+    if (!this.debugManager || !this.player) return;
+    const physics = this.player.getConfig().physics;
+
+    // Player Physics
+    this.debugManager.expose(
+      'Player Physics',
+      'Gravity',
+      'player.gravity',
+      () => this.player!.getGravity(),
+      (val) => this.player!.setGravity(val),
+      {
+        min: 0,
+        max: 3,
+        step: 0.1,
+        defaultValue: physics.gravity,
+        unit: '',
+        description: 'Downward acceleration'
+      }
+    );
+
+    this.debugManager.expose(
+      'Player Physics',
+      'Swim Up Force',
+      'player.swimUpForce',
+      () => this.player!.getSwimUpForce(),
+      (val) => this.player!.setSwimUpForce(val),
+      {
+        min: 1,
+        max: 20,
+        step: 0.5,
+        defaultValue: Math.abs(physics.swimUpForce),
+        unit: '',
+        description: 'Upward velocity on swim up'
+      }
+    );
+
+    this.debugManager.expose(
+      'Player Physics',
+      'Dive Down Force',
+      'player.diveDownForce',
+      () => this.player!.getDiveDownForce(),
+      (val) => this.player!.setDiveDownForce(val),
+      {
+        min: 1,
+        max: 30,
+        step: 1,
+        defaultValue: physics.diveDownForce,
+        unit: '',
+        description: 'Downward velocity on dive'
+      }
+    );
+
+    this.debugManager.expose(
+      'Player Physics',
+      'Max Velocity',
+      'player.maxVelocity',
+      () => this.player!.getMaxVelocity(),
+      (val) => this.player!.setMaxVelocity(val),
+      {
+        min: 5,
+        max: 40,
+        step: 1,
+        defaultValue: physics.maxVelocityY,
+        unit: '',
+        description: 'Terminal velocity cap'
+      }
+    );
+
+    // Obstacle Settings (expose when obstacle manager exists)
+    if (this.obstacleManager) {
+      // Note: ObstacleManager doesn't have getters/setters yet
+      // We'll add these in a future iteration
+      // For now, just expose the constants as read-only references
+    }
+
+    console.log('[GameScene] Debug variables exposed. Press D to toggle debug panel.');
+  }
+
+  /**
    * Setup input controls
    */
   private setupControls(): void {
@@ -208,20 +347,20 @@ export class GameScene extends Phaser.Scene {
         return;
       }
 
-      if (this.gameState === GameState.PLAYING && this.seal && this.particleManager) {
+      if (this.gameState === GameState.PLAYING && this.player && this.particleManager) {
         const centerX = this.cameras.main.width / 2;
 
         if (pointer.x < centerX) {
           // Left side: Swim up
-          this.seal.swimUp();
-          this.particleManager.createSplash(this.seal.x, this.seal.y, true);
-          this.particleManager.createBubbleStream(this.seal.x - 30, this.seal.y, 3);
+          this.player.swimUp();
+          this.particleManager.createSplash(this.player.x, this.player.y, true);
+          this.particleManager.createBubbleStream(this.player.x - 30, this.player.y, 3);
           this.audioManager?.playSFX(AUDIO_CONFIG.SOUNDS.SWIM_UP);
         } else {
           // Right side: Dive down
-          this.seal.dive();
-          this.particleManager.createSplash(this.seal.x, this.seal.y, false);
-          this.particleManager.createBubbleStream(this.seal.x - 30, this.seal.y, 3);
+          this.player.dive();
+          this.particleManager.createSplash(this.player.x, this.player.y, false);
+          this.particleManager.createBubbleStream(this.player.x - 30, this.player.y, 3);
           this.audioManager?.playSFX(AUDIO_CONFIG.SOUNDS.DIVE_DOWN);
         }
       }
@@ -246,19 +385,19 @@ export class GameScene extends Phaser.Scene {
         this.startGame();
         return;
       }
-      if (this.gameState === GameState.PLAYING && this.seal && this.particleManager) {
-        this.seal.swimUp();
-        this.particleManager.createSplash(this.seal.x, this.seal.y, true);
-        this.particleManager.createBubbleStream(this.seal.x - 30, this.seal.y, 3);
+      if (this.gameState === GameState.PLAYING && this.player && this.particleManager) {
+        this.player.swimUp();
+        this.particleManager.createSplash(this.player.x, this.player.y, true);
+        this.particleManager.createBubbleStream(this.player.x - 30, this.player.y, 3);
         this.audioManager?.playSFX(AUDIO_CONFIG.SOUNDS.SWIM_UP);
       }
     });
 
     this.input.keyboard?.on('keydown-DOWN', () => {
-      if (this.gameState === GameState.PLAYING && this.seal && this.particleManager) {
-        this.seal.dive();
-        this.particleManager.createSplash(this.seal.x, this.seal.y, false);
-        this.particleManager.createBubbleStream(this.seal.x - 30, this.seal.y, 3);
+      if (this.gameState === GameState.PLAYING && this.player && this.particleManager) {
+        this.player.dive();
+        this.particleManager.createSplash(this.player.x, this.player.y, false);
+        this.particleManager.createBubbleStream(this.player.x - 30, this.player.y, 3);
         this.audioManager?.playSFX(AUDIO_CONFIG.SOUNDS.DIVE_DOWN);
       }
     });
@@ -277,19 +416,19 @@ export class GameScene extends Phaser.Scene {
         this.startGame();
         return;
       }
-      if (this.gameState === GameState.PLAYING && this.seal && this.particleManager) {
-        this.seal.swimUp();
-        this.particleManager.createSplash(this.seal.x, this.seal.y, true);
-        this.particleManager.createBubbleStream(this.seal.x - 30, this.seal.y, 3);
+      if (this.gameState === GameState.PLAYING && this.player && this.particleManager) {
+        this.player.swimUp();
+        this.particleManager.createSplash(this.player.x, this.player.y, true);
+        this.particleManager.createBubbleStream(this.player.x - 30, this.player.y, 3);
         this.audioManager?.playSFX(AUDIO_CONFIG.SOUNDS.SWIM_UP);
       }
     });
 
     this.input.keyboard?.on('keydown-S', () => {
-      if (this.gameState === GameState.PLAYING && this.seal && this.particleManager) {
-        this.seal.dive();
-        this.particleManager.createSplash(this.seal.x, this.seal.y, false);
-        this.particleManager.createBubbleStream(this.seal.x - 30, this.seal.y, 3);
+      if (this.gameState === GameState.PLAYING && this.player && this.particleManager) {
+        this.player.dive();
+        this.particleManager.createSplash(this.player.x, this.player.y, false);
+        this.particleManager.createBubbleStream(this.player.x - 30, this.player.y, 3);
         this.audioManager?.playSFX(AUDIO_CONFIG.SOUNDS.DIVE_DOWN);
       }
     });
@@ -323,12 +462,23 @@ export class GameScene extends Phaser.Scene {
    * Start the game
    */
   private startGame(): void {
+    // Check if tutorial should be shown (first-time players only)
+    if (this.tutorialOverlay && this.tutorialOverlay.shouldShow()) {
+      console.log('[GameScene] Showing tutorial for first-time player');
+      // Hide start screen UI
+      this.titleText?.destroy();
+      this.instructionText?.destroy();
+      // Show tutorial (will call startGame again after completion)
+      this.tutorialOverlay.start();
+      return;
+    }
+
     this.isGameStarted = true;
     this.gameState = GameState.PLAYING;
 
     // Ensure seal is in valid starting position
-    if (this.seal) {
-      this.seal.reset(SEAL_CONFIG.START_X, SEAL_CONFIG.START_Y);
+    if (this.player) {
+      this.player.reset(SEAL_CONFIG.START_X, SEAL_CONFIG.START_Y);
     }
 
     // Hide start screen UI
@@ -359,8 +509,8 @@ export class GameScene extends Phaser.Scene {
     this.audioManager?.playSFX(AUDIO_CONFIG.SOUNDS.COLLISION);
 
     // Create collision explosion effect
-    if (this.seal && this.particleManager) {
-      this.particleManager.createExplosion(this.seal.x, this.seal.y);
+    if (this.player && this.particleManager) {
+      this.particleManager.createExplosion(this.player.x, this.player.y);
     }
 
     // Delayed game over sound and show results
@@ -635,7 +785,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Reset all systems
-    this.seal?.reset(SEAL_CONFIG.START_X, SEAL_CONFIG.START_Y);
+    this.player?.reset(SEAL_CONFIG.START_X, SEAL_CONFIG.START_Y);
     this.obstacleManager?.reset();
     this.scoreManager?.reset();
     this.scoreManager?.show();
@@ -650,7 +800,13 @@ export class GameScene extends Phaser.Scene {
    * Main game loop
    */
   update(time: number, delta: number): void {
-    if (this.gameState !== GameState.PLAYING || !this.seal) {
+    // Update debug manager (always, even when not playing)
+    if (this.debugManager) {
+      this.debugManager.update();
+      this.debugManager.render();
+    }
+
+    if (!this.isGameStarted || this.gameState !== GameState.PLAYING || !this.player) {
       return;
     }
 
@@ -730,33 +886,33 @@ export class GameScene extends Phaser.Scene {
 
     // Update power-up system
     if (this.powerUpSystem) {
-      const sealBounds = this.seal.getBounds();
+      const sealBounds = this.player.getBounds();
       this.powerUpSystem.update(
         time,
-        this.seal.x,
-        this.seal.y,
+        this.player.x,
+        this.player.y,
         sealBounds.width,
         sealBounds.height
       );
     }
 
     // Update seal physics
-    this.seal.update();
+    this.player.update();
 
     // IMPROVED: Dynamic swim trail based on velocity
     if (this.particleManager) {
-      const velocity = Math.abs(this.seal.getVelocity());
+      const velocity = Math.abs(this.player.getVelocity());
 
       // More frequent trails when moving fast
       if (time % (velocity > 5 ? 50 : 100) < 16) {
-        this.particleManager.createTrail(this.seal.x - 30, this.seal.y);
+        this.particleManager.createTrail(this.player.x - 30, this.player.y);
       }
 
       // Extra bubble stream when diving or swimming fast
       if (velocity > 7 && time % 200 < 16) {
         this.particleManager.createBubbleStream(
-          this.seal.x - 40,
-          this.seal.y,
+          this.player.x - 40,
+          this.player.y,
           2
         );
       }
@@ -766,13 +922,13 @@ export class GameScene extends Phaser.Scene {
     const shouldCheckCollision = !this.powerUpSystem?.shouldIgnoreCollision();
 
     // Only check collisions if seal is in a valid state
-    const sealBounds = this.seal.getBounds();
+    const sealBounds = this.player.getBounds();
     const isValidSealPosition = sealBounds &&
       sealBounds.y > -50 &&
       sealBounds.y < GAME_CONFIG.HEIGHT + 50;
 
     if (shouldCheckCollision && isValidSealPosition) {
-      if (this.seal.isHittingTop() || this.seal.isHittingBottom()) {
+      if (this.player.isHittingTop() || this.player.isHittingBottom()) {
         this.handleCollision();
         return;
       }
@@ -780,7 +936,7 @@ export class GameScene extends Phaser.Scene {
 
     // Update obstacles and check for points
     if (this.obstacleManager && this.scoreManager) {
-      const pointsEarned = this.obstacleManager.update(time, this.seal.x);
+      const pointsEarned = this.obstacleManager.update(time, this.player.x);
       if (pointsEarned > 0) {
         // Apply score multiplier from power-ups
         const multiplier = this.powerUpSystem?.getScoreMultiplier() || 1;
@@ -797,11 +953,11 @@ export class GameScene extends Phaser.Scene {
         }
 
         // IMPROVED: More satisfying score feedback
-        if (this.particleManager && this.seal) {
+        if (this.particleManager && this.player) {
           // Score pop with particles
-          this.particleManager.createScorePop(this.seal.x, this.seal.y);
+          this.particleManager.createScorePop(this.player.x, this.player.y);
           // Extra burst of bubbles
-          this.particleManager.createBubbleStream(this.seal.x + 30, this.seal.y, 5);
+          this.particleManager.createBubbleStream(this.player.x + 30, this.player.y, 5);
         }
 
         // IMPROVED: Subtle screen shake for satisfaction
@@ -823,7 +979,7 @@ export class GameScene extends Phaser.Scene {
       }
 
       // Check obstacle collisions (with modified hitbox from power-ups)
-      const sealBounds = this.seal.getBounds();
+      const sealBounds = this.player.getBounds();
       const hitboxScale = this.powerUpSystem?.getHitboxScale() || 1.0;
       const scaledWidth = sealBounds.width * hitboxScale;
       const scaledHeight = sealBounds.height * hitboxScale;
@@ -852,8 +1008,8 @@ export class GameScene extends Phaser.Scene {
       this.powerUpSystem.usePowerUp(PowerUpType.SHIELD);
 
       // Visual feedback - flash and sound
-      if (this.particleManager && this.seal) {
-        this.particleManager.createExplosion(this.seal.x, this.seal.y);
+      if (this.particleManager && this.player) {
+        this.particleManager.createExplosion(this.player.x, this.player.y);
       }
       this.audioManager?.playSFX('shield_break');
 
@@ -877,12 +1033,12 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Extra particle explosion
-    if (this.particleManager && this.seal) {
-      this.particleManager.createExplosion(this.seal.x, this.seal.y);
+    if (this.particleManager && this.player) {
+      this.particleManager.createExplosion(this.player.x, this.player.y);
       // Secondary explosion burst
       this.time.delayedCall(100, () => {
-        if (this.particleManager && this.seal) {
-          this.particleManager.createExplosion(this.seal.x, this.seal.y);
+        if (this.particleManager && this.player) {
+          this.particleManager.createExplosion(this.player.x, this.player.y);
         }
       });
     }
@@ -1065,7 +1221,7 @@ export class GameScene extends Phaser.Scene {
    * Clean up when scene is shut down
    */
   shutdown(): void {
-    this.seal?.destroy();
+    this.player?.destroy();
     this.obstacleManager?.destroy();
     this.scoreManager?.destroy();
     this.particleManager?.destroy();
