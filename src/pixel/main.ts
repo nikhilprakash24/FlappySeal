@@ -1,0 +1,226 @@
+/**
+ * Pixel build entry: screens, input and wiring around the game canvas.
+ */
+
+import 'nes.css/css/nes.min.css';
+import '@fontsource/press-start-2p/index.css';
+import './style.css';
+
+import { getCharacterConfig } from '../config/characters';
+import { animalSvg, MAPS, type AnimalId, type MapId } from './art';
+import { Game, renderGallery, VIEW_W } from './game';
+
+const UI_SCALE = 5;                    // the screens are laid out for 5 screen pixels per game pixel
+const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character', map: 'flappyseal_px_map' };
+
+/** Placeholder unlock scores for the pixel build, low enough to reach while the game is being tuned. */
+const UNLOCK_AT: Record<AnimalId, number> = { seal: 0, otter: 10, sealion: 25 };
+const ANIMALS: { id: AnimalId; name: string; blurb: string; size: string; level: string; cls: string }[] = [
+  { id: 'seal', name: 'HARBOR SEAL', blurb: 'Balanced and friendly', size: 'MEDIUM', level: 'MEDIUM', cls: 'is-warning' },
+  { id: 'otter', name: 'RIVER OTTER', blurb: 'Light and nimble', size: 'SMALL', level: 'HARD', cls: 'is-error' },
+  { id: 'sealion', name: 'SEA LION', blurb: 'Heavy and powerful', size: 'LARGE', level: 'EASY', cls: 'is-success' },
+];
+const MAP_IDS: MapId[] = ['reef', 'deep'];
+
+const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
+const pad = (n: number): string => String(n).padStart(4, '0');
+
+const state = {
+  screen: 'menu' as 'menu' | 'animals' | 'play' | 'over',
+  animal: (ANIMALS.some((a) => a.id === read(KEY.animal)) ? read(KEY.animal) : 'seal') as AnimalId,
+  map: (read(KEY.map) === 'deep' ? 'deep' : 'reef') as MapId,
+  best: Number(read(KEY.best)) || 0,
+  score: 0,
+  started: false,
+  newBest: false,
+};
+const unlocked = (id: AnimalId): boolean => state.best >= UNLOCK_AT[id];
+if (!unlocked(state.animal)) state.animal = 'seal';
+
+const app = document.getElementById('app')!;
+
+if (new URLSearchParams(location.search).has('gallery')) {
+  app.innerHTML = `<div class="gallery"></div>`;
+  const host = app.firstElementChild as HTMLElement;
+  ([['reef', true], ['deep', true], ['deep', false]] as [MapId, boolean][]).forEach(([map, lit]) => {
+    const cv = document.createElement('canvas');
+    renderGallery(cv, map, lit);
+    cv.style.width = `${cv.width * 5}px`;
+    cv.style.height = `${cv.height * 5}px`;
+    host.append(cv);
+  });
+  document.body.dataset.ready = '1';
+} else {
+  boot();
+}
+
+function boot(): void {
+  app.innerHTML = `<div class="stage"><canvas></canvas><div class="ui"></div></div>`;
+  const stage = app.querySelector('.stage') as HTMLElement;
+  const canvas = app.querySelector('canvas') as HTMLCanvasElement;
+  const ui = app.querySelector('.ui') as HTMLElement;
+
+  let k = 1;
+  let H = 150;
+  const measure = (): void => {
+    k = Math.max(1, Math.floor(window.innerWidth / VIEW_W));
+    while (k > 1 && window.innerHeight / k < 120) k--;
+    H = Math.max(120, Math.min(184, Math.floor(window.innerHeight / k)));
+  };
+  measure();
+
+  const game = new Game(canvas, H, {
+    onStart: () => { state.started = true; render(); },
+    onScore: (n) => { state.score = n; const el = ui.querySelector('[data-score]'); if (el) el.textContent = pad(n); },
+    onGameOver: (n) => {
+      state.score = n;
+      state.newBest = n > state.best;
+      if (state.newBest) { state.best = n; write(KEY.best, String(n)); }
+      state.screen = 'over';
+      render();
+    },
+  });
+
+  if (new URLSearchParams(location.search).has('debug')) {
+    (window as unknown as { __game: Game }).__game = game;
+  }
+
+  const applyLayout = (): void => {
+    const gameH = game.H;
+    stage.style.width = `${VIEW_W * k}px`;
+    stage.style.height = `${gameH * k}px`;
+    canvas.style.width = `${VIEW_W * k}px`;
+    canvas.style.height = `${gameH * k}px`;
+    ui.style.height = `${gameH * UI_SCALE}px`;
+    ui.style.transform = `scale(${k / UI_SCALE})`;
+  };
+  applyLayout();
+  window.addEventListener('resize', () => {
+    measure();
+    if (state.screen !== 'play') game.resize(H);
+    applyLayout();
+  });
+
+  const play = (): void => {
+    state.screen = 'play';
+    state.score = 0;
+    state.started = false;
+    game.resize(H);
+    applyLayout();
+    game.start(state.animal, state.map);
+    render();
+  };
+
+  const screens = {
+    menu: (): string => `<div class="screen">
+      <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p></div>
+      <div class="vbox center" style="gap:12px;min-height:118px;justify-content:center">${animalSvg(state.animal, 9)}<p class="gold">HI-SCORE ${pad(state.best)}</p></div>
+      <div class="grow"></div>
+      <div class="stack">
+        <div class="vbox" style="gap:8px">
+          <p class="small">MAP</p>
+          <div class="pair">${MAP_IDS.map((m) => `<button class="nes-btn ${state.map === m ? 'is-success' : ''}" data-act="map" data-id="${m}">${MAPS[m].name}</button>`).join('')}</div>
+        </div>
+        <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
+        <button class="nes-btn is-warning" data-act="animals">CHOOSE ANIMAL</button>
+      </div>
+    </div>`,
+
+    animals: (): string => {
+      const stats = getCharacterConfig(state.animal).stats;
+      return `<div class="screen">
+      <div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>CHOOSE<br>YOUR ANIMAL</h2></div>
+      <div class="vbox" style="gap:12px">${ANIMALS.map((a) => `
+        <div class="nes-container is-dark animal ${a.id === state.animal ? 'sel' : ''} ${unlocked(a.id) ? '' : 'off'}" data-act="pick" data-id="${a.id}">
+          <div class="art">${animalSvg(a.id, 5)}</div>
+          <div class="vbox" style="gap:5px">
+            <div class="name">${a.name}</div>
+            <div class="small">${a.blurb}</div>
+            <div class="hbox" style="gap:8px;flex-wrap:wrap"><span class="nes-text ${a.cls}" style="font-size:9px">${a.level}</span><span class="small">${a.size} SIZE</span></div>
+            ${unlocked(a.id) ? '' : `<span class="small gold">SCORE ${UNLOCK_AT[a.id]} TO UNLOCK</span>`}
+          </div>
+        </div>`).join('')}</div>
+      <div class="nes-container is-dark with-title"><p class="title">STATS</p><div class="stats3">
+        ${([['WEIGHT', stats.weight, 'is-primary'], ['POWER', stats.power, 'is-success'], ['AGILITY', stats.agility, 'is-warning']] as [string, number, string][])
+          .map(([n, v, cls]) => `<span>${n}</span><progress class="nes-progress ${cls}" value="${v}" max="200"></progress><span>${v}</span>`).join('')}
+      </div></div>
+      <div class="grow"></div>
+      <div class="stack"><button class="nes-btn is-primary lg" data-act="play">PLAY</button></div>
+    </div>`;
+    },
+
+    play: (): string => `<div class="hud">
+      <div class="hbox" style="justify-content:space-between;align-items:flex-start">
+        <button class="nes-btn" aria-label="Pause" data-act="pause">${game.isPaused() ? '&gt;' : 'II'}</button>
+        <p class="small shadow">HI ${pad(state.best)}</p>
+      </div>
+      <div class="vbox center" style="margin-top:-14px"><div class="score" data-score>${pad(state.score)}</div></div>
+      ${game.isPaused() ? `<div class="vbox center hint"><p class="shadow">PAUSED</p></div>` : ''}
+      ${state.started || game.isPaused() ? '' : `<div class="vbox center hint" style="gap:14px">
+        <p class="shadow blink">TAP TO START</p>
+        <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">&lt; LEFT SIDE<br>SWIM UP</p><p class="small shadow" style="text-align:right">RIGHT SIDE &gt;<br>DIVE</p></div>
+      </div>`}
+    </div>`,
+
+    over: (): string => {
+      const next = ANIMALS.find((a) => !unlocked(a.id));
+      return `<div class="screen">
+      <div class="vbox center" style="margin-top:14px;gap:10px"><h1 style="text-shadow:4px 4px 0 #e76e55">GAME<br>OVER</h1><p class="small">${MAPS[state.map].name}</p></div>
+      <div class="nes-container is-dark is-rounded vbox center" style="gap:10px;padding:18px 12px">
+        <p class="small">SCORE</p><div class="score">${pad(state.score)}</div>
+        <p>HI-SCORE ${pad(state.best)}</p>
+        <p class="small ${state.newBest ? 'gold' : ''}">${state.newBest ? 'NEW RECORD!' : `${state.best - state.score + 1} MORE TO BEAT IT`}</p>
+      </div>
+      ${next ? `<div class="nes-container is-dark with-title"><p class="title">NEXT UNLOCK</p>
+        <div class="hbox" style="gap:12px">${animalSvg(next.id, 4)}
+          <div class="vbox grow" style="gap:8px">
+            <div class="hbox" style="justify-content:space-between;font-size:10px"><span>${next.name}</span><span class="small">${state.best}/${UNLOCK_AT[next.id]}</span></div>
+            <progress class="nes-progress is-warning" value="${state.best}" max="${UNLOCK_AT[next.id]}"></progress>
+          </div>
+        </div></div>` : ''}
+      <div class="grow"></div>
+      <div class="stack">
+        <button class="nes-btn is-primary lg" data-act="play">PLAY AGAIN</button>
+        <div class="pair"><button class="nes-btn" data-act="animals">ANIMALS</button><button class="nes-btn" data-act="menu">MENU</button></div>
+      </div>
+    </div>`;
+    },
+  };
+
+  function render(): void {
+    ui.innerHTML = screens[state.screen]();
+  }
+
+  const act = (name: string, id?: string): void => {
+    if (name === 'play') return play();
+    if (name === 'pause') game.setPaused(!game.isPaused());
+    if (name === 'menu' || name === 'animals') { game.stop(); state.screen = name; }
+    if (name === 'map' && id) { state.map = id as MapId; write(KEY.map, id); }
+    if (name === 'pick' && id && unlocked(id as AnimalId)) { state.animal = id as AnimalId; write(KEY.animal, id); }
+    render();
+  };
+
+  stage.addEventListener('pointerdown', (e) => {
+    const target = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
+    if (target) { e.preventDefault(); act(target.dataset.act!, target.dataset.id); return; }
+    if (state.screen !== 'play') return;
+    e.preventDefault();
+    const box = stage.getBoundingClientRect();
+    game.tap(e.clientX < box.left + box.width / 2 ? 'up' : 'down');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (state.screen === 'play') {
+      if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) { e.preventDefault(); game.tap('up'); }
+      if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); game.tap('down'); }
+      if (['p', 'P', 'Escape'].includes(e.key)) act('pause');
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      play();
+    }
+  });
+
+  render();
+  document.body.dataset.ready = '1';
+}

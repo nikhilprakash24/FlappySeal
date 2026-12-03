@@ -8,5 +8,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
+    rollupOptions: {
+      // index.html is the pixel build; classic.html is the earlier Phaser version
+      input: { main: 'index.html', classic: 'classic.html' },
+    },
   },
 });
