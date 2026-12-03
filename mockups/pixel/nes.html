@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FlappySeal pixel design</title>
+<link rel="stylesheet" href="../node_modules/nes.css/css/nes.min.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/press-start-2p/index.css">
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;font-family:'Press Start 2P',monospace;font-size:12px;background:#05081a;color:#fff}
+  body{width:1700px;padding:24px}
+  .row{display:flex;gap:24px}
+  .phone{width:390px;height:844px;position:relative;overflow:hidden;display:flex;flex-direction:column;flex:none;
+    background:#101a3a;padding:26px 20px 22px;gap:16px;
+    background-image:radial-gradient(#2b3a78 1.500px,transparent 1.500px);background-size:26px 26px}
+  .vbox{display:flex;flex-direction:column}
+  .hbox{display:flex;align-items:center}
+  .grow{flex:1}
+  .center{align-items:center;text-align:center}
+  h1{margin:0;font-size:30px;line-height:1.3;color:#fff;text-shadow:4px 4px 0 #209cee}
+  h2{margin:0;font-size:16px;line-height:1.5}
+  p{margin:0}
+  .stack{display:flex;flex-direction:column;gap:16px;padding:0 4px}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .nes-btn{margin:0;font-size:12px;padding:12px 6px}
+  .nes-btn.lg{font-size:16px;padding:18px 6px}
+  .nes-container{margin:0 4px}
+  .nes-container.is-dark{background:#0b1026}
+  .nes-container.with-title>.title{background:#0b1026;font-size:11px}
+  .animal{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:center;padding:10px 12px}
+  .animal .art{display:grid;place-items:center;height:74px}
+  .animal.off .art{opacity:.45}
+  .animal.sel{border-image-source:none;border:4px solid #f7d51d}
+  .animal .name{font-size:12px;line-height:1.5}
+  .small{font-size:9px;line-height:1.6;color:#aab4e0}
+  .stats3{display:grid;grid-template-columns:70px 1fr 34px;gap:10px;align-items:center;font-size:10px}
+  .nes-progress{height:22px;margin:0}
+  .score{font-size:64px;line-height:1.1;color:#f7d51d;text-shadow:5px 5px 0 #e76e55}
+  .gold{color:#f7d51d}
+  svg.px{display:block;shape-rendering:crispEdges}
+
+  /* gameplay */
+  .play{padding:0;background:#0f2f6b;background-image:none}
+  .play .band{position:absolute;left:0;right:0}
+  .pipe{position:absolute;width:72px;background:#e76e55;box-shadow:inset 12px 0 0 #f29b88,inset -12px 0 0 #b84a36;border:4px solid #05081a}
+  .pipe .cap{position:absolute;left:-12px;right:-12px;height:28px;background:#e76e55;box-shadow:inset 0 8px 0 #f29b88,inset -12px 0 0 #b84a36;border:4px solid #05081a}
+  .bub{position:absolute;background:#bfe3ff}
+  .hud{position:absolute;inset:0;padding:20px 16px}
+  .floor{position:absolute;left:0;right:0;bottom:0;height:44px;background:#05081a;border-top:8px solid #1c3f86}
+  .lineup{margin-top:24px;width:1632px;height:300px;position:relative;overflow:hidden;background:#0f2f6b}
+  .lineup .tag{position:absolute;bottom:58px;text-align:center;font-size:10px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="row" id="screens"></div>
+<div class="lineup" id="lineup"></div>
+<script>
+const MAPS = {
+  seal: { colors: { b: '#8a94a6', w: '#d9dee8', d: '#5d6677' }, rows: [
+    '................',
+    '.........bbbb...',
+    '........bbbbbb..',
+    'b......bbbekbbb.',
+    'bb...bbbbbbbbbbk',
+    'bbbbbbbbbbbbbbb.',
+    '.bbbbbbbbbbbbb..',
+    '..bbwwwwwwwbb...',
+    '...bwwwwwwbb....',
+    '....bb..bb......'] },
+  otter: { colors: { b: '#a8744a', w: '#ecd6ad', d: '#6e4a2c' }, rows: [
+    '..........b...',
+    '.........bbbb.',
+    '........bbekww',
+    'd....bbbbbwwwk',
+    'ddbbbbbbbbbww.',
+    '.dbbbbbbbbbb..',
+    '....bwwwwwb...',
+    '....dd...dd...'] },
+  sealion: { colors: { b: '#7d5638', w: '#c39a68', d: '#4a301f' }, rows: [
+    '..............bbbb..',
+    '.............bbbbbb.',
+    '.............dbekbbb',
+    '.............bbbbwwk',
+    '............bbbbbww.',
+    '...........bbbbbb...',
+    'd.......bbbbbbbbb...',
+    'dd...bbbbbbbbbbbb...',
+    'ddbbbbbbbbbbbbbbb...',
+    '.dbbbbbbbbbbbbbb....',
+    '..bbbwwwwwwwbbb.....',
+    '...bbbwwwwwdddd.....',
+    '....bb.....ddddd....',
+    '............dd......'] },
+};
+const ANIMALS = [
+  { id: 'seal', name: 'HARBOR SEAL', blurb: 'Balanced and friendly', level: 'MEDIUM', cls: 'is-warning', size: 'MEDIUM', stats: [100, 100, 100], locked: 0 },
+  { id: 'otter', name: 'RIVER OTTER', blurb: 'Light and nimble', level: 'HARD', cls: 'is-error', size: 'SMALL', stats: [65, 65, 130], locked: 500 },
+  { id: 'sealion', name: 'SEA LION', blurb: 'Heavy and powerful', level: 'EASY', cls: 'is-success', size: 'LARGE', stats: [135, 135, 75], locked: 1000 },
+];
+function sprite(id, k) {
+  const m = MAPS[id], fill = { ...m.colors, k: '#111', e: '#fff' };
+  const w = m.rows[0].length, h = m.rows.length;
+  const rects = m.rows.flatMap((row, y) => [...row].map((c, x) => c === '.' ? '' : `<rect x="${x}" y="${y}" width="1.020" height="1.020" fill="${fill[c]}"/>`)).join('');
+  return `<svg class="px" viewBox="0 0 ${w} ${h}" width="${w * k}" height="${h * k}" role="img" aria-label="${id}">${rects}</svg>`;
+}
+const pad = (n) => String(n).padStart(4, '0');
+
+const menu = `<div class="phone">
+  <div class="vbox center" style="margin-top:30px;gap:12px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p></div>
+  <div class="vbox center" style="margin:18px 0 0;gap:14px">${sprite('seal', 11)}<p class="gold">HI-SCORE 0052</p></div>
+  <div class="grow"></div>
+  <div class="stack">
+    <button class="nes-btn is-primary lg">QUICK PLAY</button>
+    <button class="nes-btn is-success">PLAY MODES</button>
+    <button class="nes-btn is-warning">CHOOSE ANIMAL</button>
+    <div class="pair"><button class="nes-btn">AWARDS</button><button class="nes-btn">SETTINGS</button></div>
+  </div>
+</div>`;
+
+const select = `<div class="phone">
+  <div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" style="padding:8px 10px">&lt;</button><h2>CHOOSE<br>YOUR ANIMAL</h2></div>
+  <div class="vbox" style="gap:14px">${ANIMALS.map((a, i) => `
+    <div class="nes-container is-dark animal ${i === 0 ? 'sel' : ''} ${a.locked ? 'off' : ''}">
+      <div class="art">${sprite(a.id, 5)}</div>
+      <div class="vbox" style="gap:6px">
+        <div class="name">${a.name}</div>
+        <div class="small">${a.blurb}</div>
+        <div class="hbox" style="gap:8px;flex-wrap:wrap">
+          <span class="nes-text ${a.cls}" style="font-size:9px">${a.level}</span>
+          <span class="small">${a.size} SIZE</span>
+        </div>
+        ${a.locked ? `<span class="small">LOCKED ${a.locked}</span>` : ''}
+      </div>
+    </div>`).join('')}</div>
+  <div class="nes-container is-dark with-title"><p class="title">STATS</p><div class="stats3">
+    ${['WEIGHT', 'POWER', 'AGILITY'].map((n, i) => `<span>${n}</span><progress class="nes-progress ${['is-primary', 'is-success', 'is-warning'][i]}" value="100" max="200"></progress><span>100</span>`).join('')}
+  </div></div>
+  <div class="grow"></div>
+  <div class="stack"><button class="nes-btn is-primary lg">PLAY</button></div>
+</div>`;
+
+const bands = ['#16408a', '#13397c', '#10326f', '#0d2b61', '#0a2453', '#081d45'];
+const sea = (h) => bands.map((c, i) => `<div class="band" style="top:${Math.round(i * h / 6)}px;height:${Math.ceil(h / 6)}px;background:${c}"></div>`).join('');
+const pipe = (x, top, h, capAt) => `<div class="pipe" style="left:${x}px;top:${top}px;height:${h}px"><div class="cap" style="${capAt}:-4px"></div></div>`;
+const bubbles = (pts) => pts.map(([x, y, s]) => `<div class="bub" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px"></div>`).join('');
+
+const play = `<div class="phone play">
+  ${sea(844)}
+  ${pipe(296, -8, 250, 'bottom')}${pipe(296, 470, 330, 'top')}
+  ${bubbles([[60, 300, 8], [76, 268, 4], [150, 560, 8], [330, 640, 4], [40, 700, 4], [200, 140, 8]])}
+  <div class="floor"></div>
+  <div style="position:absolute;left:70px;top:330px">${sprite('seal', 5)}</div>
+  <div class="hud vbox">
+    <div class="hbox" style="justify-content:space-between;align-items:flex-start">
+      <button class="nes-btn" aria-label="Pause" style="padding:6px 10px">II</button>
+      <span></span>
+    </div>
+    <div class="vbox center" style="margin-top:-6px"><div class="score" style="font-size:40px;margin-right:60px">${pad(37)}</div><p class="small" style="color:#fff;margin-right:60px">HI ${pad(52)}</p></div>
+    <div class="grow"></div>
+    <div class="hbox" style="justify-content:space-between;margin-bottom:52px"><p class="small" style="color:#fff">&lt; SWIM UP</p><p class="small" style="color:#fff">DIVE &gt;</p></div>
+  </div>
+</div>`;
+
+const over = `<div class="phone">
+  <div class="vbox center" style="margin-top:34px;gap:12px"><h1 style="text-shadow:4px 4px 0 #e76e55">GAME<br>OVER</h1><p class="small">ENDLESS MODE</p></div>
+  <div class="nes-container is-dark is-rounded vbox center" style="gap:12px;padding:22px 12px">
+    <p class="small">SCORE</p><div class="score">${pad(37)}</div><p>HI-SCORE ${pad(52)}</p><p class="small">15 MORE TO BEAT IT</p>
+  </div>
+  <div class="nes-container is-dark with-title"><p class="title">NEXT UNLOCK</p>
+    <div class="hbox" style="gap:12px">${sprite('otter', 4)}
+      <div class="vbox grow" style="gap:10px">
+        <div class="hbox" style="justify-content:space-between;font-size:10px"><span>RIVER OTTER</span><span class="small">52/500</span></div>
+        <progress class="nes-progress is-warning" value="52" max="500"></progress>
+      </div>
+    </div>
+  </div>
+  <div class="grow"></div>
+  <div class="stack">
+    <button class="nes-btn is-primary lg">PLAY AGAIN</button>
+    <div class="pair"><button class="nes-btn">ANIMALS</button><button class="nes-btn">MENU</button></div>
+  </div>
+</div>`;
+
+document.getElementById('screens').innerHTML = menu + select + play + over;
+
+const lineup = [['otter', 'SMALL', 330], ['seal', 'MEDIUM', 640], ['sealion', 'LARGE', 980]];
+document.getElementById('lineup').innerHTML = sea(300) +
+  pipe(120, -8, 110, 'bottom') + pipe(120, 210, 120, 'top') + pipe(1380, -8, 80, 'bottom') + pipe(1380, 190, 140, 'top') +
+  bubbles([[260, 60, 8], [540, 200, 4], [860, 50, 8], [1250, 120, 4]]) +
+  `<div class="floor"></div>` +
+  lineup.map(([id, size, x]) => {
+    const m = MAPS[id], w = m.rows[0].length * 9, h = m.rows.length * 9;
+    return `<div style="position:absolute;left:${x}px;top:${Math.round(128 - h / 2)}px">${sprite(id, 9)}</div>
+    <div class="tag" style="left:${x}px;width:${w}px"><span class="gold">${size}</span><br>${m.rows[0].length} x ${m.rows.length} PIXELS</div>`;
+  }).join('');
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
