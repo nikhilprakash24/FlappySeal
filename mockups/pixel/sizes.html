@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FlappySeal pixel size tests</title>
+<style>
+  body{margin:0;background:#12161f;color:#e8eefb;font:15px/1.4 system-ui,sans-serif;width:1920px}
+  section{padding:28px 32px 8px}
+  h2{margin:0 0 4px;font-size:26px}
+  p{margin:0 0 16px;color:#9fb0cc;max-width:1100px}
+  .grid{display:grid;grid-template-columns:110px repeat(5,1fr);gap:14px 16px;align-items:end}
+  .cell{background:#1b2333;border-radius:10px;padding:14px 10px 10px;text-align:center}
+  .cell canvas{display:block;margin:0 auto 8px}
+  .cap{font-size:13px;color:#9fb0cc}
+  .cap b{color:#fff;font-size:15px}
+  .rowname{font-weight:700;font-size:17px;align-self:center}
+  .frames{display:grid;grid-template-columns:repeat(2,932px);gap:18px 20px}
+  .frame canvas{display:block;width:932px;height:430px;border-radius:10px}
+  .frame .cap{margin-top:6px;font-size:15px}
+  canvas{image-rendering:pixelated}
+</style>
+</head>
+<body>
+<section>
+  <h2>1. How much detail each sprite size holds</h2>
+  <p>The same three animals drawn on grids of different heights, all enlarged to the same size here. Smaller grids are chunkier and faster to produce; larger grids hold faces, markings and smoother animation.</p>
+  <div class="grid" id="ladder"></div>
+</section>
+<section>
+  <h2>2. What each size looks like in play on an iPhone</h2>
+  <p>One iPhone landscape screen per option. The seal is the same physical size on screen in all four; what changes is how big each pixel is, for the animal and the world around it.</p>
+  <div class="frames" id="frames"></div>
+</section>
+<section>
+  <h2>3. Animals at different body sizes</h2>
+  <p>Same pixel size for every animal, different sprite heights, so a small animal is small on screen and a big one is big. Shown on the 32-pixel option with four size classes.</p>
+  <div class="frames" id="classes" style="grid-template-columns:1fr"></div>
+</section>
+<script>
+const OUTLINE = '#141a2a';
+const ANIMALS = {
+  Seal: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40">
+    <path d="M11 23L1 14l3 9-3 8z" fill="#5d6b80"/>
+    <ellipse cx="31" cy="22" rx="23" ry="12" fill="#5d6b80"/>
+    <ellipse cx="31" cy="24" rx="22" ry="10" fill="#8e9db3"/>
+    <ellipse cx="31" cy="29.500" rx="17" ry="4.800" fill="#dfe6f0"/>
+    <circle cx="50" cy="17" r="10.500" fill="#5d6b80"/>
+    <circle cx="50.500" cy="18.500" r="9.500" fill="#8e9db3"/>
+    <ellipse cx="57" cy="22" rx="6" ry="4.500" fill="#dfe6f0"/>
+    <ellipse cx="61.300" cy="19.800" rx="2.200" ry="1.700" fill="#141a2a"/>
+    <circle cx="52" cy="15" r="2.300" fill="#0b0f18"/><circle cx="52.900" cy="14.100" r=".900" fill="#fff"/>
+    <ellipse cx="36" cy="33" rx="8" ry="3" transform="rotate(18 36 33)" fill="#5d6b80"/>
+    <g fill="#465368"><circle cx="20" cy="15.500" r="1.700"/><circle cx="27" cy="13" r="1.500"/><circle cx="34" cy="14" r="1.700"/><circle cx="24" cy="19.500" r="1.300"/><circle cx="40" cy="17.500" r="1.300"/></g>
+    <path d="M58 24l5 1.500M58 25l4 3.500" stroke="#141a2a" stroke-width=".700" fill="none"/>
+  </svg>`,
+  Otter: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40">
+    <path d="M15 23Q5 18 0 25q5 6 17 5z" fill="#5a3a22"/>
+    <ellipse cx="32" cy="23" rx="20" ry="9.500" fill="#5a3a22"/>
+    <ellipse cx="32" cy="24.500" rx="19" ry="8" fill="#8a5a34"/>
+    <ellipse cx="36" cy="29" rx="13" ry="3.600" fill="#e8d2a6"/>
+    <circle cx="45.500" cy="10.500" r="2.800" fill="#5a3a22"/>
+    <circle cx="51" cy="17.500" r="9.500" fill="#5a3a22"/>
+    <circle cx="51.300" cy="18.800" r="8.600" fill="#8a5a34"/>
+    <ellipse cx="55.500" cy="21.500" rx="6.500" ry="5.500" fill="#e8d2a6"/>
+    <ellipse cx="60.500" cy="18.800" rx="2.300" ry="1.700" fill="#2a1a12"/>
+    <circle cx="53" cy="15" r="2" fill="#0b0f18"/><circle cx="53.700" cy="14.300" r=".800" fill="#fff"/>
+    <ellipse cx="43" cy="32" rx="4.200" ry="2.600" fill="#5a3a22"/>
+    <ellipse cx="26" cy="32.300" rx="4.200" ry="2.600" fill="#5a3a22"/>
+    <path d="M57 23.500l5 1M57 24.500l4 3" stroke="#2a1a12" stroke-width=".700" fill="none"/>
+  </svg>`,
+  'Sea Lion': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 40">
+    <path d="M10 29L0 22l3 8-3 8 12-4z" fill="#4a2f1c"/>
+    <path d="M6 31Q18 11 42 12q15 1 13 17-16 10-49 5z" fill="#4a2f1c"/>
+    <path d="M8 31.500Q20 14.500 42 14.500q12 1 11 13.500-16 8.500-45 5z" fill="#7a4f2e"/>
+    <path d="M14 33q20 3 36-4-2 6-12 7-14 1-24-3z" fill="#b9864f"/>
+    <circle cx="52" cy="13" r="9.500" fill="#4a2f1c"/>
+    <circle cx="52.400" cy="14.200" r="8.500" fill="#7a4f2e"/>
+    <ellipse cx="58.500" cy="16" rx="5" ry="3.800" fill="#b9864f"/>
+    <ellipse cx="62.300" cy="14.300" rx="1.900" ry="1.500" fill="#1e120a"/>
+    <ellipse cx="46.300" cy="10.500" rx="1.300" ry="2.400" transform="rotate(-25 46.300 10.500)" fill="#1e120a"/>
+    <circle cx="54.300" cy="10.800" r="1.900" fill="#0b0f18"/><circle cx="55" cy="10.100" r=".700" fill="#fff"/>
+    <path d="M36 27l15 12-19-2z" fill="#4a2f1c"/>
+    <path d="M59 18l4.500 1.500M59 19l3.500 3.500" stroke="#1e120a" stroke-width=".700" fill="none"/>
+  </svg>`,
+};
+
+const loadImg = (svg) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg); });
+
+// Rasterise a vector animal onto an h-pixel-tall grid: each cell takes the colour that covers
+// most of it, then a one-pixel dark outline is added around the silhouette.
+async function pixelate(svg, h) {
+  const S = 10, w = Math.round(h * 1.6), img = await loadImg(svg);
+  const big = Object.assign(document.createElement('canvas'), { width: w * S, height: h * S });
+  const bx = big.getContext('2d', { willReadFrequently: true });
+  bx.drawImage(img, 0, 0, w * S, h * S);
+  const src = bx.getImageData(0, 0, w * S, h * S).data;
+  const out = Object.assign(document.createElement('canvas'), { width: w + 2, height: h + 2 });
+  const ox = out.getContext('2d');
+  const solid = new Uint8Array((w + 2) * (h + 2));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const tally = new Map(); let opaque = 0;
+    for (let sy = 1; sy < S; sy += 2) for (let sx = 1; sx < S; sx += 2) {
+      const i = ((y * S + sy) * w * S + x * S + sx) * 4;
+      if (src[i + 3] < 128) continue;
+      opaque++;
+      const key = (src[i] >> 3 << 10) | (src[i + 1] >> 3 << 5) | (src[i + 2] >> 3);
+      const t = tally.get(key) || { n: 0, r: src[i], g: src[i + 1], b: src[i + 2] }; t.n++; tally.set(key, t);
+    }
+    if (opaque < 13) continue;
+    const best = [...tally.values()].sort((a, b) => b.n - a.n)[0];
+    ox.fillStyle = `rgb(${best.r},${best.g},${best.b})`; ox.fillRect(x + 1, y + 1, 1, 1);
+    solid[(y + 1) * (w + 2) + x + 1] = 1;
+  }
+  ox.fillStyle = OUTLINE;
+  for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) {
+    if (solid[y * (w + 2) + x]) continue;
+    const n = (dx, dy) => { const X = x + dx, Y = y + dy; return X >= 0 && Y >= 0 && X < w + 2 && Y < h + 2 && solid[Y * (w + 2) + X]; };
+    if (n(1, 0) || n(-1, 0) || n(0, 1) || n(0, -1)) ox.fillRect(x, y, 1, 1);
+  }
+  return out;
+}
+
+function blit(sprite, displayH) {
+  const k = displayH / sprite.height;
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(sprite.width * k), height: displayH });
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(sprite, 0, 0, c.width, c.height);
+  return c;
+}
+
+// A gameplay screen drawn on a low-resolution grid (u device pixels per world pixel), then
+// enlarged to a 2796x1290 iPhone landscape frame.
+function scene(u, place) {
+  const W = Math.round(2796 / u), H = Math.round(1290 / u);
+  const lo = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const x = lo.getContext('2d'); x.imageSmoothingEnabled = false;
+  const bands = ['#0d4a7a', '#0b4170', '#093764', '#072d56', '#052348', '#041a39'];
+  bands.forEach((c, i) => { x.fillStyle = c; x.fillRect(0, Math.round(i * H / bands.length), W, Math.ceil(H / bands.length)); });
+  const px = (n) => Math.max(1, Math.round(n * 6 / u));          // sizes authored at the 32-pixel option
+  x.fillStyle = 'rgba(160,220,255,.07)';
+  for (let i = 0; i < 6; i++) { const rx = Math.round(W * (0.06 + i * 0.17)); for (let y = 0; y < H; y++) x.fillRect(rx + Math.round(y * 0.35), y, px(14), 1); }
+  x.fillStyle = '#031326'; x.fillRect(0, H - px(10), W, px(10));
+  x.fillStyle = '#0a2a44'; for (let i = 0; i < W; i += px(9)) x.fillRect(i, H - px(10) - (i % (px(9) * 3) === 0 ? px(3) : px(1)), px(5), px(4));
+  const pillar = (fx, top, hh) => {
+    const X = Math.round(W * fx), pw = px(26), Y = Math.round(H * top), ph = Math.round(H * hh);
+    x.fillStyle = OUTLINE; x.fillRect(X - 1, Y - 1, pw + 2, ph + 2);
+    x.fillStyle = '#c0456b'; x.fillRect(X, Y, pw, ph);
+    x.fillStyle = '#e8718f'; x.fillRect(X + px(3), Y, px(5), ph);
+    x.fillStyle = '#8f2c4f'; x.fillRect(X + pw - px(6), Y, px(6), ph);
+    const cy = top === 0 ? Y + ph - px(7) : Y;
+    x.fillStyle = OUTLINE; x.fillRect(X - px(3) - 1, cy - 1, pw + px(6) + 2, px(7) + 2);
+    x.fillStyle = '#e8718f'; x.fillRect(X - px(3), cy, pw + px(6), px(7));
+    x.fillStyle = '#f7a8bb'; x.fillRect(X - px(3), cy, pw + px(6), px(2));
+  };
+  pillar(0.50, 0, 0.30); pillar(0.50, 0.68, 0.32);
+  pillar(0.80, 0, 0.46); pillar(0.80, 0.84, 0.16);
+  x.fillStyle = 'rgba(210,240,255,.75)';
+  [[.12, .30], [.15, .22], [.33, .62], [.36, .70], [.64, .44], [.92, .60], [.70, .18]].forEach(([fx, fy], i) => { const s = px(i % 2 ? 2 : 3); x.fillRect(Math.round(W * fx), Math.round(H * fy), s, s); });
+  place(x, W, H);
+  const hi = Object.assign(document.createElement('canvas'), { width: 2796, height: 1290 });
+  const hx = hi.getContext('2d'); hx.imageSmoothingEnabled = false; hx.drawImage(lo, 0, 0, 2796, 1290);
+  return hi;
+}
+
+(async () => {
+  const sizes = [16, 24, 32, 48, 64];
+  const ladder = document.getElementById('ladder');
+  for (const [name, svg] of Object.entries(ANIMALS)) {
+    ladder.insertAdjacentHTML('beforeend', `<div class="rowname">${name}</div>`);
+    for (const h of sizes) {
+      const s = await pixelate(svg, h);
+      const cell = document.createElement('div'); cell.className = 'cell';
+      cell.append(blit(s, 150));
+      cell.insertAdjacentHTML('beforeend', `<div class="cap"><b>${h} px tall</b><br>${s.width - 2} × ${h} grid</div>`);
+      ladder.append(cell);
+    }
+  }
+
+  const frames = document.getElementById('frames');
+  const notes = { 16: 'Very chunky. Reads as retro arcade; faces are a few pixels.', 24: 'Chunky but expressive. Classic handheld look.', 32: 'Balanced. Clear faces and markings, still obviously pixel art.', 48: 'Fine. Room for detail and smooth animation; most work per animal.' };
+  for (const h of [16, 24, 32, 48]) {
+    const u = 192 / h, s = await pixelate(ANIMALS.Seal, h);
+    const c = scene(u, (x, W, H) => x.drawImage(s, Math.round(W * 0.2), Math.round(H * 0.42)));
+    const d = document.createElement('div'); d.className = 'frame'; d.append(c);
+    d.insertAdjacentHTML('beforeend', `<div class="cap"><b>${h}-pixel seal</b> · each pixel is ${u} × ${u} iPhone screen pixels · ${notes[h]}</div>`);
+    frames.append(d);
+  }
+
+  const classes = [['Otter', 'Small', 24], ['Seal', 'Medium', 32], ['Sea Lion', 'Large', 42], ['Sea Lion', 'Extra large', 54]];
+  const sprites = []; for (const [n, , h] of classes) sprites.push(await pixelate(ANIMALS[n], h));
+  const c = scene(6, (x, W, H) => {
+    let X = Math.round(W * 0.04);
+    sprites.forEach((s) => { x.drawImage(s, X, Math.round(H * 0.52) - Math.round(s.height / 2)); X += s.width + 14; });
+  });
+  c.style.width = '1398px'; c.style.height = '645px';
+  const d = document.createElement('div'); d.className = 'frame'; d.append(c);
+  d.insertAdjacentHTML('beforeend', `<div class="cap">${classes.map(([n, cls, h]) => `<b>${cls}</b> ${h} px tall (${n} shown)`).join(' · ')}. The extra-large slot reuses the sea lion as a stand-in.</div>`);
+  document.getElementById('classes').append(d);
+  document.body.dataset.ready = '1';
+})();
+</script>
+</body>
+</html>
