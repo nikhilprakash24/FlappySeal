@@ -5,7 +5,7 @@
 
 export type Ctx = CanvasRenderingContext2D;
 export type Rect = { x: number; y: number; w: number; h: number };
-export type MapId = 'reef' | 'deep';
+export type ThemeId = 'reef' | 'deep' | 'ice';
 export type AnimalId = 'seal' | 'otter' | 'sealion';
 
 export const INK = '#05081a';
@@ -24,6 +24,8 @@ const R = (c: Ctx, color: string, x: number, y: number, w = 1, h = 1): void => {
   c.fillStyle = color;
   c.fillRect(Math.round(x), Math.round(y), w, h);
 };
+
+const mod = (n: number, m: number): number => ((n % m) + m) % m;
 
 const makeCanvas = (w: number, h: number): [HTMLCanvasElement, Ctx] => {
   const cv = document.createElement('canvas');
@@ -150,6 +152,8 @@ export interface Obstacle {
   draw(c: Ctx, sx: number, t: number): void;
   /** Light that still shows in the dark of the deep map. */
   glow?(c: Ctx, sx: number, t: number): void;
+  /** Per-step behaviour for pieces that act on their own (falling, charging). */
+  update?(self: Obstacle, playerX: number): void;
 }
 
 /** A column with a shaped silhouette: outline, lit left edge, shaded right edge, and matching hit areas. */
@@ -314,11 +318,11 @@ function wreckGap(H: number, gapTop: number, gapBottom: number, seed: number): O
 }
 
 /** A mover that bobs up and down; `paint` draws it with its top-left at (sx, y). */
-function bobber(w: number, h: number, hit: Rect, baseY: number, amp: number, seed: number,
+function bobber(w: number, h: number, hit: Rect, baseY: number, amp: number, speed: number, seed: number,
   paint: (c: Ctx, sx: number, y: number, t: number) => void,
   glow?: (c: Ctx, sx: number, y: number, t: number) => void): Obstacle {
   const phase = (seed % 628) / 100;
-  const yAt = (t: number): number => Math.round(baseY - h / 2 + amp * Math.sin(t * 1.5 + phase));
+  const yAt = (t: number): number => Math.round(baseY - h / 2 + amp * Math.sin(t * speed + phase));
   return {
     x: 0, w, passed: false,
     rects: (t) => [{ x: hit.x, y: yAt(t) + hit.y, w: hit.w, h: hit.h }],
@@ -327,7 +331,7 @@ function bobber(w: number, h: number, hit: Rect, baseY: number, amp: number, see
   };
 }
 
-function jellyfish(baseY: number, seed: number, glowing: boolean): Obstacle {
+function jellyfish(baseY: number, seed: number, glowing: boolean, amp: number, speed: number): Obstacle {
   const p: Pal = seed % 2
     ? { base: '#f29bd8', light: '#ffd9f3', dark: '#b85aa8' }
     : { base: '#7fd6f2', light: '#d9f6ff', dark: '#3f8fb5' };
@@ -350,9 +354,8 @@ function jellyfish(baseY: number, seed: number, glowing: boolean): Obstacle {
   };
   const glow = glowing ? (c: Ctx, sx: number, y: number, t: number): void => {
     paint(c, sx, y, t);
-    c.globalAlpha = 0.14; R(c, p.light, sx + 1, y - 2, 11, 10); R(c, p.light, sx - 1, y, 15, 6); c.globalAlpha = 1;
   } : undefined;
-  return bobber(13, 14, { x: 2, y: 0, w: 9, h: 9 }, baseY, 12 + (seed % 5), seed, paint, glow);
+  return bobber(13, 14, { x: 2, y: 0, w: 9, h: 9 }, baseY, amp, speed, seed, paint, glow);
 }
 
 const ANGLER = [
@@ -369,7 +372,7 @@ const ANGLER = [
 ];
 
 /** Anglerfish facing the player, with a lure that stays lit in the dark. */
-function anglerfish(baseY: number, seed: number): Obstacle {
+function anglerfish(baseY: number, seed: number, amp: number, speed: number): Obstacle {
   const colors = { b: '#5a48a6', h: '#8672d6', d: '#33286a', s: '#a99be0', w: '#f4f1ff', e: '#ffe04a', L: '#fff7a8' };
   const paint = (c: Ctx, sx: number, y: number): void => drawMap(c, ANGLER, colors, sx, y, true);
   const glow = (c: Ctx, sx: number, y: number, t: number): void => {
@@ -380,14 +383,13 @@ function anglerfish(baseY: number, seed: number): Obstacle {
     R(c, '#fff7a8', sx + 1, y, 2, 2); R(c, '#ffffff', sx + 1, y);
     R(c, '#ffe04a', sx + 2, y + 5); R(c, '#f4f1ff', sx, y + 6); R(c, '#f4f1ff', sx + 1, y + 7); R(c, '#f4f1ff', sx + 3, y + 7);
   };
-  return bobber(15, 10, { x: 1, y: 3, w: 12, h: 6 }, baseY, 10 + (seed % 6), seed, paint, glow);
+  return bobber(15, 10, { x: 1, y: 3, w: 12, h: 6 }, baseY, amp, speed, seed, paint, glow);
 }
 
 /** A spiked mine tethered to the seabed. Only the mine is solid, so it can be passed above or below. */
-function mine(H: number, cy: number, rusty: boolean): Obstacle {
+function mine(H: number, cy: number, body: string[]): Obstacle {
   const floor = H - FLOOR_H;
   const cx = 8;
-  const body = rusty ? ['#6b4a3a', '#3a2a24', '#1c1412', '#a37a5c'] : ['#59647f', '#2b3349', '#161b2b', '#8c97b3'];
   const spikes = [[0, -8], [0, 7], [-8, 0], [7, 0], [-6, -6], [5, -6], [-6, 5], [5, 5]];
   const [cv, c] = makeCanvas(17, H);
   for (let y = cy + 6; y < floor; y++) R(c, y % 3 === 0 ? '#3b4560' : '#9aa6c2', cx - (y % 3 === 0 ? 1 : 0), y, y % 3 === 0 ? 2 : 1, 1);
@@ -503,20 +505,204 @@ function ribsGap(H: number, gapTop: number, gapBottom: number, seed: number): Ob
   });
 }
 
-export type ObstacleKind = 'gap' | 'feature' | 'mover' | 'mine';
+/** Reef variant: a cluster of open-mouthed tube corals under the rock. */
+function tubeGap(H: number, gapTop: number, gapBottom: number, seed: number): Obstacle {
+  const floor = H - FLOOR_H;
+  return staticObstacle(34, H, (c, rects) => {
+    paintRock(c, 17, gapTop, seed, rects, ROCK, ['#1c7448', '#35b06e']);
+    const p = CORALS[(seed >>> 3) % CORALS.length];
+    R(c, INK, 4, floor - 4, 26, 4); R(c, p.dark, 5, floor - 3, 24, 3);
+    const tubes = [[-8, 9 + (seed % 6)], [-3, 0], [3, 5 + ((seed >>> 4) % 6)], [8, 13 + ((seed >>> 6) % 6)]];
+    tubes.forEach(([dx, drop], i) => {
+      const top = Math.min(floor - 6, gapBottom + drop);
+      const cx = 17 + dx;
+      R(c, INK, cx - 3, top - 1, 6, floor - top + 1);
+      R(c, p.base, cx - 2, top, 4, floor - top);
+      R(c, p.light, cx - 2, top, 1, floor - top);
+      R(c, p.dark, cx + 1, top, 1, floor - top);
+      R(c, INK, cx - 1, top, 2, 2);
+      for (let y = top + 5 + i; y < floor - 1; y += 6) R(c, p.dark, cx - 2, y, 4, 1);
+      rects.push({ x: cx - 2, y: top, w: 4, h: floor - top });
+    });
+  });
+}
 
-/** Builds one obstacle. `gapTop`/`gapBottom` bound the opening; movers and mines centre on its middle. */
-export function makeObstacle(map: MapId, kind: ObstacleKind, H: number, gapTop: number, gapBottom: number, seed: number): Obstacle {
-  const mid = Math.round((gapTop + gapBottom) / 2);
-  if (kind === 'mine') return mine(H, mid, map === 'deep');
-  if (map === 'reef') {
-    if (kind === 'feature') return wreckGap(H, gapTop, gapBottom, seed);
-    if (kind === 'mover') return jellyfish(mid, seed, false);
-    return reefGap(H, gapTop, gapBottom, seed);
+const ICE: Pal = { base: '#a8dcf0', light: '#eefcff', dark: '#5fa8cf' };
+const ICE_DEEP: Pal = { base: '#7fbfe2', light: '#d8f4ff', dark: '#3f85b3' };
+
+/** Ice map: an ice stalactite above and a frozen spire below. */
+function iceGap(H: number, gapTop: number, gapBottom: number, seed: number): Obstacle {
+  const floor = H - FLOOR_H;
+  return staticObstacle(34, H, (c, rects) => {
+    paintRock(c, 17, gapTop, seed, rects, ICE, null);
+    for (let y = 3; y < gapTop - 4; y += 5) {
+      const w = Math.max(1, Math.round(9 - 7 * (y / gapTop) ** 2) - 2);
+      R(c, '#ffffff', 17 - w + (hash(seed + y) % Math.max(1, w)), y, 1, 2);
+    }
+    const hw = (y: number): number => Math.min(7, 1 + (y - gapBottom) * 0.42) + wob(seed + 3, y);
+    column(c, 17, gapBottom + 1, floor - 1, hw, ICE_DEEP, rects);
+    R(c, INK, 16, gapBottom, 2, 1);
+    for (let y = gapBottom + 4; y < floor - 2; y += 5) {
+      const w = Math.round(hw(y));
+      if (w > 2) R(c, '#ffffff', 17 - w + 1 + (hash(seed + y * 3) % Math.max(1, w)), y, 1, 2);
+    }
+  });
+}
+
+/** Ice map: a keel of ice hanging from the shelf that pumps up and down. */
+function iceKeel(baseY: number, seed: number, amp: number, speed: number): Obstacle {
+  const phase = (seed % 628) / 100;
+  const cx = 7;
+  const bottom = (t: number): number => Math.round(baseY + amp * Math.sin(t * speed + phase));
+  return {
+    x: 0, w: 15, passed: false,
+    rects: (t) => {
+      const b = bottom(t);
+      return [{ x: cx - 5, y: 0, w: 11, h: Math.max(1, b - 4) }, { x: cx - 2, y: b - 4, w: 5, h: 4 }];
+    },
+    draw: (c, sx, t) => {
+      const X = Math.round(sx);
+      const b = bottom(t);
+      for (let y = 0; y <= b; y++) {
+        const hw = Math.min(6, 1 + (b - y));
+        R(c, INK, X + cx - hw - 1, y, hw * 2 + 3, 1);
+        R(c, ICE.base, X + cx - hw, y, hw * 2 + 1, 1);
+        R(c, ICE.light, X + cx - hw, y, Math.max(1, Math.round(hw * 0.5)), 1);
+        const sh = Math.max(1, Math.round(hw * 0.4));
+        R(c, ICE.dark, X + cx + hw - sh + 1, y, sh, 1);
+        if ((y + (seed % 5)) % 7 === 0 && hw > 3) R(c, ICE.dark, X + cx - hw + 1, y, hw * 2 - 1, 1);
+      }
+      R(c, INK, X + cx, b + 1);
+    },
+  };
+}
+
+/** Ice map: an icicle that trembles, then drops once the player comes within `trigger` pixels. */
+function fallingIcicle(H: number, seed: number, trigger: number, accel: number, ceiling: number): Obstacle {
+  const floor = H - FLOOR_H;
+  const len = 11 + (seed % 4);
+  let y = ceiling - 1;
+  let vy = 0;
+  let state: 'hanging' | 'falling' | 'broken' = 'hanging';
+  let shaking = false;
+  let shards = 0;
+  const halfWidth = (i: number): number => (i < len - 6 ? 2 : i < len - 3 ? 1 : 0);
+  return {
+    x: 0, w: 7, passed: false,
+    rects: () => (state === 'broken' ? [] : [{ x: 2, y, w: 3, h: len - 2 }]),
+    update: (self, playerX) => {
+      const d = self.x - playerX;
+      if (state === 'hanging') {
+        shaking = d < trigger + 14;
+        if (d < trigger) state = 'falling';
+      } else if (state === 'falling') {
+        vy = Math.min(3, vy + accel);
+        y += vy;
+        if (y + len >= floor) { state = 'broken'; shards = 18; }
+      } else if (shards > 0) shards--;
+    },
+    draw: (c, sx, t) => {
+      const X = Math.round(sx) + 3 + (state === 'hanging' && shaking ? Math.round(Math.sin(t * 40)) : 0);
+      if (state === 'broken') {
+        for (let i = 0; shards > 0 && i < 5; i++) R(c, ICE.light, X - 4 + i * 2, floor - 2 - (i % 2 ? Math.floor((18 - shards) / 4) : 0), 1, 2);
+        R(c, ICE.base, X - 2, floor - 1, 5, 1);
+        return;
+      }
+      const Y = Math.round(y);
+      for (let i = 0; i < len; i++) {
+        const hw = halfWidth(i);
+        R(c, INK, X - hw - 1, Y + i, hw * 2 + 3, 1);
+        R(c, ICE.base, X - hw, Y + i, hw * 2 + 1, 1);
+        R(c, ICE.light, X - hw, Y + i);
+        if (hw > 0) R(c, ICE.dark, X + hw, Y + i);
+      }
+      R(c, INK, X, Y + len);
+    },
+  };
+}
+
+const NARWHAL = [
+  '..............bbbb....',
+  '.........bbbbbbbbbb...',
+  'ttttttttbbebbbbbbbbb.b',
+  '.......wbbbbbdbbbbbbbb',
+  '........wwwwbbbbbbb..b',
+  '..........wwwwww......',
+];
+
+/** Ice map: a narwhal that charges, closing faster than the scenery scrolls. */
+function narwhal(y: number, charge: number): Obstacle {
+  const colors = { t: '#f4efe0', b: '#8fa3b8', w: '#e6eef5', e: '#111111', d: '#6f8298' };
+  const top = Math.round(y) - 3;
+  return {
+    x: 0, w: 22, passed: false,
+    rects: () => [{ x: 0, y: top + 2, w: 8, h: 1 }, { x: 8, y: top + 1, w: 12, h: 4 }],
+    update: (self) => { self.x -= charge; },
+    draw: (c, sx) => drawMap(c, NARWHAL, colors, Math.round(sx), top, true),
+  };
+}
+
+const MINE_STEEL = ['#59647f', '#2b3349', '#161b2b', '#8c97b3'];
+const MINE_RUST = ['#6b4a3a', '#3a2a24', '#1c1412', '#a37a5c'];
+const MINE_FROST = ['#b9dcec', '#6f9fc0', '#3d6a8c', '#f2fdff'];
+
+/** What the level file hands a piece when it is spawned. */
+export interface PieceCtx {
+  H: number;
+  ceiling: number;
+  gapTop: number;
+  gapBottom: number;
+  /** Centre height for floating pieces. */
+  y: number;
+  seed: number;
+  /** Samples a `[low, high]` range from the piece's entry in the level file. */
+  num(name: string, low: number, high: number): number;
+}
+
+/**
+ * Every piece a level file can name. `gap` pieces fill the screen top and bottom around an opening;
+ * `float` pieces sit at a height and can be passed above or below.
+ */
+export const PIECES: Record<string, { layout: 'gap' | 'float'; build(k: PieceCtx): Obstacle }> = {
+  coralRock: { layout: 'gap', build: (k) => reefGap(k.H, k.gapTop, k.gapBottom, k.seed) },
+  tubeCoral: { layout: 'gap', build: (k) => tubeGap(k.H, k.gapTop, k.gapBottom, k.seed) },
+  wreck: { layout: 'gap', build: (k) => wreckGap(k.H, k.gapTop, k.gapBottom, k.seed) },
+  vent: { layout: 'gap', build: (k) => ventGap(k.H, k.gapTop, k.gapBottom, k.seed) },
+  ribs: { layout: 'gap', build: (k) => ribsGap(k.H, k.gapTop, k.gapBottom, k.seed) },
+  iceGap: { layout: 'gap', build: (k) => iceGap(k.H, k.gapTop, k.gapBottom, k.seed) },
+  jellyfish: { layout: 'float', build: (k) => jellyfish(k.y, k.seed, false, k.num('bob', 10, 16), k.num('bobSpeed', 1.2, 1.8)) },
+  glowJelly: { layout: 'float', build: (k) => jellyfish(k.y, k.seed, true, k.num('bob', 10, 16), k.num('bobSpeed', 1.2, 1.8)) },
+  anglerfish: { layout: 'float', build: (k) => anglerfish(k.y, k.seed, k.num('bob', 9, 15), k.num('bobSpeed', 1.2, 1.7)) },
+  iceKeel: { layout: 'float', build: (k) => iceKeel(k.y, k.seed, k.num('bob', 8, 14), k.num('bobSpeed', 1, 1.5)) },
+  fallingIcicle: { layout: 'float', build: (k) => fallingIcicle(k.H, k.seed, k.num('trigger', 26, 36), k.num('fallAccel', 0.045, 0.06), k.ceiling) },
+  narwhal: { layout: 'float', build: (k) => narwhal(k.y, k.num('charge', 0.3, 0.5)) },
+  mine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_STEEL) },
+  rustMine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_RUST) },
+  frostMine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_FROST) },
+};
+
+/** A column of moving water: a faint tint, streaks running with the flow, and chevrons pointing its way. */
+export function drawCurrent(c: Ctx, sx: number, w: number, H: number, force: number, t: number, onLightWater: boolean): void {
+  const floor = H - FLOOR_H;
+  const X = Math.round(sx);
+  const up = force < 0;
+  const color = onLightWater ? (up ? '#ffffff' : '#3b2f8f') : (up ? '#7df9ff' : '#c9a2ff');
+  const dir = up ? -1 : 1;
+  c.globalAlpha = onLightWater ? 0.14 : 0.1;
+  R(c, color, X, 0, w, floor);
+  c.globalAlpha = onLightWater ? 0.75 : 0.6;
+  for (let i = 0; i * 3 < w - 1; i++) {
+    const speed = 26 + (hash(i * 5 + w) % 14);
+    const y = mod((hash(i * 7 + w) % floor) + dir * t * speed, floor + 6) - 6;
+    R(c, color, X + 1 + i * 3, y, 1, 5);
   }
-  if (kind === 'feature') return ribsGap(H, gapTop, gapBottom, seed);
-  if (kind === 'mover') return seed % 3 === 0 ? jellyfish(mid, seed, true) : anglerfish(mid, seed);
-  return ventGap(H, gapTop, gapBottom, seed);
+  c.globalAlpha = 0.9;
+  const cx = X + Math.floor(w / 2);
+  for (let k = 0; k < 3; k++) {
+    const y = Math.round(mod(k * (floor / 3) + dir * t * 18, floor));
+    for (let j = 0; j < 3; j++) { R(c, color, cx - j, y + (up ? j : -j)); R(c, color, cx + j, y + (up ? j : -j)); }
+  }
+  c.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -530,8 +716,6 @@ const ridge = (c: Ctx, W: number, floor: number, color: string, base: number, am
     R(c, color, x, floor - h, 1, h);
   }
 };
-
-const mod = (n: number, m: number): number => ((n % m) + m) % m;
 
 function reefBackground(c: Ctx, W: number, H: number, scroll: number, t: number): void {
   const floor = H - FLOOR_H;
@@ -620,14 +804,64 @@ function deepFloorGlow(c: Ctx, W: number, H: number, scroll: number, t: number):
   }
 }
 
-export const MAPS: Record<MapId, {
-  name: string;
+function iceBackground(c: Ctx, W: number, H: number, scroll: number, t: number): void {
+  const floor = H - FLOOR_H;
+  const water = ['#a9e2f2', '#8fd6ec', '#74c6e3', '#5bb3d6', '#479fc8', '#3789b6', '#2b74a1', '#215f8a'];
+  water.forEach((col, i) => R(c, col, 0, Math.round((i * floor) / water.length), W, Math.ceil(floor / water.length) + 1));
+  // light falling through thin patches in the ice
+  for (let i = 0; i < Math.ceil(W / 30) + 1; i++) {
+    for (let y = 0; y < floor * 0.7; y++) {
+      c.fillStyle = `rgba(255,255,255,${0.13 * (1 - y / (floor * 0.7))})`;
+      c.fillRect(Math.round(i * 30 - 6 + y / 4 + Math.sin(t * 0.3 + i) * 2), y, 4 + (i % 2) * 4, 1);
+    }
+  }
+  // distant keels hanging from the shelf
+  const hang = (color: string, base: number, amp: number, seed: number, step: number, offset: number): void => {
+    const start = Math.floor(offset);
+    for (let x = 0; x < W; x++) R(c, color, x, 0, 1, base + (hash(seed + Math.floor((x + start) / step)) % amp));
+  };
+  hang('#86cbe6', 10, 24, 71, 9, scroll * 0.12);
+  hang('#6dbbe0', 6, 13, 19, 6, scroll * 0.3);
+  // an orca on patrol
+  const ox = Math.round(W + 40 - mod(t * 5, W + 150));
+  const oy = Math.round(floor * 0.66 + Math.sin(t * 0.5) * 5);
+  for (let i = 0; i < 34; i++) {
+    const hh = Math.round(5 * Math.sin((i / 34) * Math.PI) ** 0.6);
+    R(c, '#1d4e75', ox + i, oy - hh, 1, hh * 2);
+  }
+  R(c, '#1d4e75', ox + 15, oy - 9, 2, 5); R(c, '#1d4e75', ox + 17, oy - 7, 2, 3);
+  R(c, '#1d4e75', ox + 33, oy - 4, 3, 3); R(c, '#1d4e75', ox + 33, oy + 1, 3, 3);
+  R(c, '#d7eef8', ox + 5, oy - 2, 3, 1); R(c, '#d7eef8', ox + 8, oy + 2, 8, 2);
+  // krill
+  for (let i = 0; i < 22; i++) {
+    const x = Math.round(mod((hash(i + 15) % W) - t * (2 + (i % 3)) - scroll * 0.4, W));
+    const y = Math.round(mod((hash(i + 60) % floor) + Math.sin(t * 2 + i) * 3, floor));
+    R(c, i % 4 === 0 ? '#ffd0dc' : '#ff9fb5', x, y);
+  }
+  // seabed
+  R(c, '#27496b', 0, floor, W, FLOOR_H); R(c, '#cfeaf5', 0, floor, W, 1);
+  const s0 = Math.floor(scroll);
+  for (let x = 0; x < W; x++) {
+    const wx = x + s0;
+    const h = hash(wx * 3 + 321);
+    if (h % 3 === 0) R(c, h % 2 ? '#3a6088' : '#cfeaf5', x, floor + 2 + ((h >>> 4) % 6));
+    // the underside of the ice shelf
+    const th = 3 + (hash(Math.floor(wx / 4) + 800) % 3);
+    R(c, '#f2fdff', x, 0, 1, th); R(c, '#bfe9f7', x, th);
+    if (hash(wx + 444) % 19 === 0) R(c, '#9fd5ea', x, 1, 1, th - 1);
+  }
+}
+
+export const THEMES: Record<ThemeId, {
   dark: boolean;
+  /** Thickness of a solid ceiling the player cannot rise through. */
+  ceiling: number;
   background(c: Ctx, W: number, H: number, scroll: number, t: number): void;
   glow?(c: Ctx, W: number, H: number, scroll: number, t: number): void;
 }> = {
-  reef: { name: 'CORAL REEF', dark: false, background: reefBackground },
-  deep: { name: 'THE DEEP', dark: true, background: deepBackground, glow: deepFloorGlow },
+  reef: { dark: false, ceiling: 0, background: reefBackground },
+  deep: { dark: true, ceiling: 0, background: deepBackground, glow: deepFloorGlow },
+  ice: { dark: false, ceiling: 5, background: iceBackground },
 };
 
 /** A banded pool of light around a point; everything outside it is dimmed. */

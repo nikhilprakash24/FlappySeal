@@ -7,11 +7,12 @@ import '@fontsource/press-start-2p/index.css';
 import './style.css';
 
 import { getCharacterConfig } from '../config/characters';
-import { animalSvg, MAPS, type AnimalId, type MapId } from './art';
+import { animalSvg, PIECES, THEMES, type AnimalId } from './art';
 import { Game, renderGallery, VIEW_W } from './game';
+import { DIFFICULTY_IDS, levelProblems, LEVELS, MAP_IDS } from './levels';
 
 const UI_SCALE = 5;                    // the screens are laid out for 5 screen pixels per game pixel
-const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character', map: 'flappyseal_px_map' };
+const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character', map: 'flappyseal_px_map', difficulty: 'flappyseal_px_difficulty' };
 
 /** Placeholder unlock scores for the pixel build, low enough to reach while the game is being tuned. */
 const UNLOCK_AT: Record<AnimalId, number> = { seal: 0, otter: 10, sealion: 25 };
@@ -20,7 +21,6 @@ const ANIMALS: { id: AnimalId; name: string; blurb: string; size: string; level:
   { id: 'otter', name: 'RIVER OTTER', blurb: 'Light and nimble', size: 'SMALL', level: 'HARD', cls: 'is-error' },
   { id: 'sealion', name: 'SEA LION', blurb: 'Heavy and powerful', size: 'LARGE', level: 'EASY', cls: 'is-success' },
 ];
-const MAP_IDS: MapId[] = ['reef', 'deep'];
 
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
@@ -29,7 +29,8 @@ const pad = (n: number): string => String(n).padStart(4, '0');
 const state = {
   screen: 'menu' as 'menu' | 'animals' | 'play' | 'over',
   animal: (ANIMALS.some((a) => a.id === read(KEY.animal)) ? read(KEY.animal) : 'seal') as AnimalId,
-  map: (read(KEY.map) === 'deep' ? 'deep' : 'reef') as MapId,
+  map: MAP_IDS.includes(read(KEY.map) ?? '') ? read(KEY.map)! : MAP_IDS[0],
+  difficulty: DIFFICULTY_IDS.includes(read(KEY.difficulty) ?? '') ? read(KEY.difficulty)! : 'normal',
   best: Number(read(KEY.best)) || 0,
   score: 0,
   started: false,
@@ -40,12 +41,15 @@ if (!unlocked(state.animal)) state.animal = 'seal';
 
 const app = document.getElementById('app')!;
 
+const problems = levelProblems(Object.keys(PIECES), Object.keys(THEMES));
+if (problems.length) console.error('levels.json problems:\n' + problems.join('\n'));
+
 if (new URLSearchParams(location.search).has('gallery')) {
   app.innerHTML = `<div class="gallery"></div>`;
   const host = app.firstElementChild as HTMLElement;
-  ([['reef', true], ['deep', true], ['deep', false]] as [MapId, boolean][]).forEach(([map, lit]) => {
+  MAP_IDS.forEach((map) => {
     const cv = document.createElement('canvas');
-    renderGallery(cv, map, lit);
+    renderGallery(cv, map);
     cv.style.width = `${cv.width * 5}px`;
     cv.style.height = `${cv.height * 5}px`;
     host.append(cv);
@@ -108,7 +112,7 @@ function boot(): void {
     state.started = false;
     game.resize(H);
     applyLayout();
-    game.start(state.animal, state.map);
+    game.start(state.animal, state.map, state.difficulty);
     render();
   };
 
@@ -118,9 +122,13 @@ function boot(): void {
       <div class="vbox center" style="gap:12px;min-height:118px;justify-content:center">${animalSvg(state.animal, 9)}<p class="gold">HI-SCORE ${pad(state.best)}</p></div>
       <div class="grow"></div>
       <div class="stack">
-        <div class="vbox" style="gap:8px">
-          <p class="small">MAP</p>
-          <div class="pair">${MAP_IDS.map((m) => `<button class="nes-btn ${state.map === m ? 'is-success' : ''}" data-act="map" data-id="${m}">${MAPS[m].name}</button>`).join('')}</div>
+        <div class="vbox" style="gap:6px">
+          <p class="small">MAP: <span class="gold">${LEVELS.maps[state.map].name}</span></p>
+          <div class="trio">${MAP_IDS.map((m) => `<button class="nes-btn ${state.map === m ? 'is-success' : ''}" data-act="map" data-id="${m}">${LEVELS.maps[m].short}</button>`).join('')}</div>
+        </div>
+        <div class="vbox" style="gap:6px">
+          <p class="small">DIFFICULTY</p>
+          <div class="trio">${DIFFICULTY_IDS.map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${d}">${LEVELS.difficulties[d].name}</button>`).join('')}</div>
         </div>
         <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
         <button class="nes-btn is-warning" data-act="animals">CHOOSE ANIMAL</button>
@@ -166,7 +174,7 @@ function boot(): void {
     over: (): string => {
       const next = ANIMALS.find((a) => !unlocked(a.id));
       return `<div class="screen">
-      <div class="vbox center" style="margin-top:14px;gap:10px"><h1 style="text-shadow:4px 4px 0 #e76e55">GAME<br>OVER</h1><p class="small">${MAPS[state.map].name}</p></div>
+      <div class="vbox center" style="margin-top:14px;gap:10px"><h1 style="text-shadow:4px 4px 0 #e76e55">GAME<br>OVER</h1><p class="small">${LEVELS.maps[state.map].name} · ${LEVELS.difficulties[state.difficulty].name}</p></div>
       <div class="nes-container is-dark is-rounded vbox center" style="gap:10px;padding:18px 12px">
         <p class="small">SCORE</p><div class="score">${pad(state.score)}</div>
         <p>HI-SCORE ${pad(state.best)}</p>
@@ -196,7 +204,8 @@ function boot(): void {
     if (name === 'play') return play();
     if (name === 'pause') game.setPaused(!game.isPaused());
     if (name === 'menu' || name === 'animals') { game.stop(); state.screen = name; }
-    if (name === 'map' && id) { state.map = id as MapId; write(KEY.map, id); }
+    if (name === 'map' && id) { state.map = id; write(KEY.map, id); }
+    if (name === 'difficulty' && id) { state.difficulty = id; write(KEY.difficulty, id); }
     if (name === 'pick' && id && unlocked(id as AnimalId)) { state.animal = id as AnimalId; write(KEY.animal, id); }
     render();
   };

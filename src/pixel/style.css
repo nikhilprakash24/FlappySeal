@@ -36,8 +36,10 @@ p { margin: 0; }
 .gold { color: #f7d51d; }
 svg.px { display: block; shape-rendering: crispEdges; }
 
-.stack { display: flex; flex-direction: column; gap: 14px; padding: 0 4px; }
+.stack { display: flex; flex-direction: column; gap: 12px; padding: 0 4px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.trio .nes-btn { font-size: 10px; padding: 10px 2px; }
 .nes-btn { margin: 0; font-size: 12px; padding: 12px 6px; }
 .nes-btn.lg { font-size: 16px; padding: 16px 6px; }
 .nes-container { margin: 0 4px; }
