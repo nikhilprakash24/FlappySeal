@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PIECES, THEMES } from '../art';
 import { DIFFICULTY_IDS, levelProblems, LEVELS, MAP_IDS } from '../levels';
@@ -5,6 +6,12 @@ import { DIFFICULTY_IDS, levelProblems, LEVELS, MAP_IDS } from '../levels';
 describe('levels.json', () => {
   it('only names pieces and themes that exist', () => {
     expect(levelProblems(Object.keys(PIECES), Object.keys(THEMES))).toEqual([]);
+  });
+
+  it('matches the copy inside the Unity project (run npm run sync:levels)', () => {
+    const web = JSON.parse(readFileSync('src/pixel/levels.json', 'utf8'));
+    const unity = JSON.parse(readFileSync('unity/FlappySealUnity/Assets/FlappySeal/Resources/levels.json', 'utf8'));
+    expect(unity).toEqual(web);
   });
 
   it('defines at least one map and a normal difficulty', () => {

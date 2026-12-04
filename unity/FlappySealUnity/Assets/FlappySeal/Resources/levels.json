@@ -1,0 +1,60 @@
+{
+  "difficulties": {
+    "easy": { "name": "EASY", "gap": 1.2, "speed": 0.85, "spacing": 1.15, "hazards": 0.6, "currents": 0.7 },
+    "normal": { "name": "NORMAL", "gap": 1.0, "speed": 1.0, "spacing": 1.0, "hazards": 1.0, "currents": 1.0 },
+    "hard": { "name": "HARD", "gap": 0.88, "speed": 1.15, "spacing": 0.9, "hazards": 1.4, "currents": 1.3 }
+  },
+  "maps": {
+    "reef": {
+      "name": "CORAL REEF",
+      "short": "REEF",
+      "theme": "reef",
+      "scroll": { "start": 0.5, "max": 0.85, "perObstacle": 0.008 },
+      "gap": { "start": 48, "min": 34, "shrinkPerObstacle": 0.6, "edgeMargin": 10 },
+      "openers": { "count": 2, "piece": "coralRock" },
+      "spacing": { "afterGap": [58, 70], "afterFloat": [46, 58] },
+      "pieces": [
+        { "piece": "mine", "weight": 0.125, "hazard": true, "y": [0.15, 0.8] },
+        { "piece": "coralRock", "weight": 0.345 },
+        { "piece": "tubeCoral", "weight": 0.15 },
+        { "piece": "wreck", "weight": 0.17, "from": 3 },
+        { "piece": "jellyfish", "weight": 0.21, "y": [0.2, 0.75], "bob": [10, 16], "bobSpeed": [1.2, 1.8] }
+      ],
+      "currents": { "chance": 0, "width": [18, 28], "up": [0.1, 0.16], "down": [0.05, 0.09], "upChance": 0.5 }
+    },
+    "deep": {
+      "name": "THE DEEP",
+      "short": "DEEP",
+      "theme": "deep",
+      "scroll": { "start": 0.5, "max": 0.85, "perObstacle": 0.008 },
+      "gap": { "start": 50, "min": 36, "shrinkPerObstacle": 0.6, "edgeMargin": 10 },
+      "openers": { "count": 2, "piece": "vent" },
+      "spacing": { "afterGap": [64, 78], "afterFloat": [52, 64] },
+      "pieces": [
+        { "piece": "rustMine", "weight": 0.125, "hazard": true, "y": [0.15, 0.8] },
+        { "piece": "vent", "weight": 0.345 },
+        { "piece": "ribs", "weight": 0.2, "from": 3 },
+        { "piece": "anglerfish", "weight": 0.22, "y": [0.2, 0.75], "bob": [9, 15], "bobSpeed": [1.2, 1.7] },
+        { "piece": "glowJelly", "weight": 0.11, "y": [0.2, 0.75], "bob": [12, 16], "bobSpeed": [1.2, 1.8] }
+      ],
+      "currents": { "chance": 0.45, "from": 2, "width": [18, 28], "up": [0.1, 0.16], "down": [0.05, 0.09], "upChance": 0.6 }
+    },
+    "ice": {
+      "name": "ICE SHELF",
+      "short": "ICE",
+      "theme": "ice",
+      "scroll": { "start": 0.52, "max": 0.88, "perObstacle": 0.008 },
+      "gap": { "start": 48, "min": 35, "shrinkPerObstacle": 0.6, "edgeMargin": 12 },
+      "openers": { "count": 2, "piece": "iceGap" },
+      "spacing": { "afterGap": [60, 72], "afterFloat": [48, 60] },
+      "pieces": [
+        { "piece": "frostMine", "weight": 0.125, "hazard": true, "y": [0.2, 0.8] },
+        { "piece": "iceGap", "weight": 0.325 },
+        { "piece": "iceKeel", "weight": 0.19, "y": [0.3, 0.48], "bob": [8, 14], "bobSpeed": [1.0, 1.5] },
+        { "piece": "fallingIcicle", "weight": 0.2, "hazard": true, "from": 3, "trigger": [26, 36], "fallAccel": [0.045, 0.06] },
+        { "piece": "narwhal", "weight": 0.16, "hazard": true, "from": 4, "y": [0.25, 0.8], "charge": [0.3, 0.5] }
+      ],
+      "currents": { "chance": 0.15, "from": 5, "width": [16, 24], "up": [0.08, 0.12], "down": [0.05, 0.08], "upChance": 0.3 }
+    }
+  }
+}

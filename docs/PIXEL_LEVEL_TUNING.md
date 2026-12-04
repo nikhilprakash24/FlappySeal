@@ -123,6 +123,11 @@ can be passed on either side.
 - **A new map from existing art:** copy a map entry, give it a new key and name, pick a `theme`, and edit its table. It appears on the menu automatically.
 - **A new look or a new obstacle** needs code: a theme in `THEMES` or a piece in `PIECES`, both in `src/pixel/art.ts`.
 
+## The Unity fork
+
+`unity/` holds a C# port that reads a copy of this same file. After editing `levels.json`, run
+`npm run sync:levels` to update that copy; the tests fail if the two differ. See `unity/README.md`.
+
 ## Checking your changes
 
 - `npm run test:run` fails if the file names a piece or theme that does not exist, or if an opening
