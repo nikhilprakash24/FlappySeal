@@ -5,7 +5,7 @@
 
 export type Ctx = CanvasRenderingContext2D;
 export type Rect = { x: number; y: number; w: number; h: number };
-export type ThemeId = 'reef' | 'deep' | 'ice';
+export type ThemeId = 'reef' | 'deep' | 'ice' | 'sea' | 'ruins';
 export type AnimalId = 'seal' | 'otter' | 'sealion';
 
 export const INK = '#05081a';
@@ -154,6 +154,8 @@ export interface Obstacle {
   glow?(c: Ctx, sx: number, t: number): void;
   /** Per-step behaviour for pieces that act on their own (falling, charging). */
   update?(self: Obstacle, playerX: number): void;
+  /** Extra distance beyond the screen edge to start from, for fast pieces that need a warning. */
+  lead?: number;
 }
 
 /** A column with a shaped silhouette: outline, lit left edge, shaded right edge, and matching hit areas. */
@@ -642,6 +644,159 @@ function narwhal(y: number, charge: number): Obstacle {
   };
 }
 
+// ---- fish (they face the player and close faster than the scenery scrolls) -----------------
+
+const SARDINE = [
+  '.bbbb..t',
+  'ebbbbbt.',
+  '.wwww..t',
+];
+const SARDINE_COLORS = { b: '#9fc3d9', w: '#eef6fb', t: '#6f9bb5', e: '#111111' };
+
+/**
+ * A school of sardines filling the water except for one open lane, which is the opening the level
+ * generator chose. `density` thins the school; the lane itself is always clear.
+ */
+function sardineSchool(H: number, ceiling: number, gapTop: number, gapBottom: number, seed: number, cols: number, density: number, charge: number): Obstacle {
+  const floor = H - FLOOR_H;
+  const fish: [number, number, number][] = [];
+  const n = Math.max(1, Math.round(cols));
+  for (let col = 0; col < n; col++) {
+    for (let y = ceiling + 4 + (col % 2) * 4; y < floor - 6; y += 8) {
+      if (y + 4 > gapTop && y - 1 < gapBottom) continue;
+      if ((hash(seed + col * 131 + y * 17) % 1000) / 1000 > density) continue;
+      fish.push([col * 11 + (hash(seed + y + col) % 3), y, col * 3 + y]);
+    }
+  }
+  const wobble = (t: number, k: number): number => Math.round(Math.sin(t * 5 + k));
+  return {
+    x: 0, w: n * 11, passed: false,
+    rects: (t) => fish.map(([fx, fy, k]) => ({ x: fx, y: fy + wobble(t, k), w: 7, h: 3 })),
+    update: (self) => { self.x -= charge; },
+    draw: (c, sx, t) => fish.forEach(([fx, fy, k]) => drawMap(c, SARDINE, SARDINE_COLORS, Math.round(sx) + fx, fy + wobble(t, k), true)),
+  };
+}
+
+const BARRACUDA = [
+  '......bbbbbbbbb.....',
+  '..bbbbbbbbbbbbbbb..t',
+  'webbbdbbdbbdbbdbbbtt',
+  '..wwwwwwwwwwwww....t',
+  '......www...........',
+];
+const BARRACUDA_COLORS = { b: '#7fa8a0', w: '#e8f3ef', d: '#3f6f66', e: '#ffdf4a', t: '#4f7f76' };
+
+/** A fast, straight attacker. A blinking marker at the screen edge shows its height before it arrives. */
+function barracuda(y: number, viewW: number, charge: number, lead: number): Obstacle {
+  const top = Math.round(y) - 2;
+  return {
+    x: 0, w: 20, passed: false, lead,
+    rects: () => [{ x: 0, y: top + 1, w: 19, h: 3 }],
+    update: (self) => { self.x -= charge; },
+    draw: (c, sx, t) => {
+      if (sx > viewW - 2) {
+        if (Math.floor(t * 8) % 2 === 0) {
+          R(c, INK, viewW - 6, top - 3, 5, 11);
+          R(c, '#ff4d4d', viewW - 5, top - 2, 3, 9);
+          R(c, '#ffffff', viewW - 4, top - 1, 1, 4); R(c, '#ffffff', viewW - 4, top + 4, 1, 1);
+        }
+        return;
+      }
+      drawMap(c, BARRACUDA, BARRACUDA_COLORS, Math.round(sx), top, true);
+    },
+  };
+}
+
+/** A slow drifter that puffs up and shrinks on a cycle; its solid area grows with it. */
+function pufferfish(baseY: number, seed: number, amp: number, speed: number, puff: number): Obstacle {
+  const phase = (seed % 628) / 100;
+  const yAt = (t: number): number => Math.round(baseY + amp * Math.sin(t * speed + phase));
+  const rAt = (t: number): number => 4 + Math.round(puff * Math.max(0, Math.sin(t * 1.6 + phase * 2)));
+  const cx = 9;
+  return {
+    x: 0, w: 19, passed: false,
+    rects: (t) => { const r = rAt(t); return [{ x: cx - r + 1, y: yAt(t) - r + 1, w: r * 2 - 1, h: r * 2 - 1 }]; },
+    draw: (c, sx, t) => {
+      const X = Math.round(sx) + cx;
+      const Y = yAt(t);
+      const r = rAt(t);
+      if (r > 5) for (let a = 0; a < 8; a++) { const dx = Math.round(Math.cos(a * Math.PI / 4) * (r + 1)), dy = Math.round(Math.sin(a * Math.PI / 4) * (r + 1)); R(c, INK, X + dx - 1, Y + dy - 1, 3, 3); R(c, '#fff7d6', X + dx, Y + dy); }
+      R(c, INK, X + r, Y - 2, 4, 5); R(c, '#d9a441', X + r, Y - 1, 3, 3);
+      for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) if (x * x + y * y <= (r + 1) * (r + 1)) R(c, INK, X + x, Y + y);
+      for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+        if (x * x + y * y <= r * r) R(c, y > r * 0.25 ? '#fff3c4' : (x + y * 2) % 4 === 0 && y < 0 ? '#a8842f' : '#e8c66a', X + x, Y + y);
+      }
+      R(c, '#ffffff', X - r + 2, Y - 2, 2, 2); R(c, '#111111', X - r + 2, Y - 1);
+    },
+  };
+}
+
+const ANGELFISH = [
+  '....y....',
+  '...yyy...',
+  '..ykyky..',
+  '.yykykyy.',
+  'eyykykyyt',
+  '.yykykyyt',
+  '.yykykyy.',
+  '..ykyky..',
+  '...yyy...',
+  '....y....',
+];
+const ANGELFISH_COLORS = { y: '#ffd23f', k: '#2b2b3a', e: '#111111', t: '#f5a623' };
+
+/** A short line of angelfish weaving up and down together as they come. */
+function angelfish(baseY: number, seed: number, count: number, amp: number, speed: number, charge: number): Obstacle {
+  const n = Math.max(1, Math.round(count));
+  const phase = (seed % 628) / 100;
+  const yAt = (t: number, i: number): number => Math.round(baseY - 5 + amp * Math.sin(t * speed + phase + i * 0.9));
+  return {
+    x: 0, w: n * 13, passed: false,
+    rects: (t) => Array.from({ length: n }, (_, i) => ({ x: i * 13 + 1, y: yAt(t, i) + 1, w: 7, h: 8 })),
+    update: (self) => { self.x -= charge; },
+    draw: (c, sx, t) => { for (let i = 0; i < n; i++) drawMap(c, ANGELFISH, ANGELFISH_COLORS, Math.round(sx) + i * 13, yAt(t, i), true); },
+  };
+}
+
+const STONE: Pal = { base: '#9aa79b', light: '#c9d3c4', dark: '#667468' };
+
+/** Sunken city: a fluted column below and a block of fallen masonry above. */
+function ruinsGap(H: number, gapTop: number, gapBottom: number, seed: number): Obstacle {
+  const floor = H - FLOOR_H;
+  return staticObstacle(34, H, (c, rects) => {
+    const cx = 17;
+    const blockHw = (y: number): number => (y > gapTop - 4 ? 5 + (hash(seed + y) % 3) : 8);
+    column(c, cx, 0, gapTop - 1, blockHw, STONE, rects);
+    for (let y = 5; y < gapTop - 4; y += 6) {
+      R(c, STONE.dark, cx - 7, y, 14, 1);
+      R(c, STONE.dark, cx - 3 + (Math.floor(y / 6) % 2 ? 4 : 0), y - 5, 1, 5);
+    }
+    for (let i = 0; i < 3; i++) {
+      const vx = cx - 6 + i * 6 + (hash(seed + i) % 2);
+      const len = 3 + (hash(seed + i * 7) % 6);
+      for (let j = 0; j < len; j++) R(c, j % 3 === 1 ? '#7cc47f' : '#4f9a57', vx + (j % 4 === 2 ? 1 : 0), gapTop + j);
+    }
+    const colHw = (y: number): number => (y < gapBottom + 4 || y > floor - 4 ? 7 : 5);
+    column(c, cx, gapBottom + 1, floor - 1, colHw, STONE, rects);
+    for (let y = gapBottom + 5; y < floor - 4; y++) { R(c, STONE.dark, cx - 2, y); R(c, STONE.light, cx + 1, y); }
+    R(c, STONE.dark, cx - 6, gapBottom + 3, 12, 1);
+    for (let i = 0; i < 4; i++) R(c, i % 2 ? '#7cc47f' : '#4f9a57', cx - 6 + (hash(seed + i * 3) % 12), gapBottom + 1);
+    if (seed % 3 === 0) { const y = gapBottom + 9 + (seed % 9); R(c, INK, cx - 5, y, 3, 1); R(c, INK, cx - 3, y + 1, 2, 1); }
+  });
+}
+
+/** A spinning coin, centred on (x, y). */
+export function drawCoin(c: Ctx, x: number, y: number, t: number): void {
+  const X = Math.round(x);
+  const Y = Math.round(y);
+  const hw = [2, 1, 0, 1][Math.floor(t * 8 + X * 0.3) & 3];
+  R(c, INK, X - hw - 1, Y - 3, hw * 2 + 3, 7);
+  R(c, '#f7d51d', X - hw, Y - 2, hw * 2 + 1, 5);
+  R(c, '#fff3a0', X - hw, Y - 2, 1, 5);
+  if (hw > 0) R(c, '#c98f00', X + hw, Y - 2, 1, 5);
+  if (hw === 2) R(c, '#c98f00', X, Y - 1, 1, 3);
+}
+
 const MINE_STEEL = ['#59647f', '#2b3349', '#161b2b', '#8c97b3'];
 const MINE_RUST = ['#6b4a3a', '#3a2a24', '#1c1412', '#a37a5c'];
 const MINE_FROST = ['#b9dcec', '#6f9fc0', '#3d6a8c', '#f2fdff'];
@@ -649,6 +804,8 @@ const MINE_FROST = ['#b9dcec', '#6f9fc0', '#3d6a8c', '#f2fdff'];
 /** What the level file hands a piece when it is spawned. */
 export interface PieceCtx {
   H: number;
+  /** Screen width in game pixels. */
+  W: number;
   ceiling: number;
   gapTop: number;
   gapBottom: number;
@@ -679,6 +836,11 @@ export const PIECES: Record<string, { layout: 'gap' | 'float'; build(k: PieceCtx
   mine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_STEEL) },
   rustMine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_RUST) },
   frostMine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_FROST) },
+  ruins: { layout: 'gap', build: (k) => ruinsGap(k.H, k.gapTop, k.gapBottom, k.seed) },
+  sardineSchool: { layout: 'gap', build: (k) => sardineSchool(k.H, k.ceiling, k.gapTop, k.gapBottom, k.seed, k.num('cols', 3, 4), k.num('density', 0.7, 0.9), k.num('charge', 0.15, 0.3)) },
+  barracuda: { layout: 'float', build: (k) => barracuda(k.y, k.W, k.num('charge', 0.6, 0.9), k.num('lead', 24, 36)) },
+  pufferfish: { layout: 'float', build: (k) => pufferfish(k.y, k.seed, k.num('bob', 6, 12), k.num('bobSpeed', 0.8, 1.3), k.num('puff', 3, 4)) },
+  angelfish: { layout: 'float', build: (k) => angelfish(k.y, k.seed, k.num('count', 2, 3), k.num('bob', 10, 16), k.num('bobSpeed', 1.4, 2), k.num('charge', 0.1, 0.25)) },
 };
 
 /** A column of moving water: a faint tint, streaks running with the flow, and chevrons pointing its way. */
@@ -852,6 +1014,81 @@ function iceBackground(c: Ctx, W: number, H: number, scroll: number, t: number):
   }
 }
 
+function seaBackground(c: Ctx, W: number, H: number, scroll: number, t: number): void {
+  const floor = H - FLOOR_H;
+  const water = ['#49bfe0', '#3db1d6', '#32a2cb', '#2893bf', '#2084b1', '#1975a2', '#136692', '#0e5782'];
+  water.forEach((col, i) => R(c, col, 0, Math.round((i * floor) / water.length), W, Math.ceil(floor / water.length) + 1));
+  // sunlight pooling at the surface
+  for (let y = 0; y < 14; y++) { c.fillStyle = `rgba(255,255,230,${0.22 * (1 - y / 14)})`; c.fillRect(0, y, W, 1); }
+  for (let i = 0; i < Math.ceil(W / 18) + 1; i++) {
+    for (let y = 0; y < floor * 0.8; y++) {
+      c.fillStyle = `rgba(230,250,255,${0.11 * (1 - y / (floor * 0.8))})`;
+      c.fillRect(Math.round(i * 18 - 10 + y / 2.5 + Math.sin(t * 0.5 + i) * 2), y, 3 + (i % 3) * 2, 1);
+    }
+  }
+  // far shoals drifting the other way
+  for (let s = 0; s < 3; s++) {
+    const sx = Math.round(mod((hash(s * 9 + 2) % (W + 60)) + t * (2 + s) - scroll * 0.1, W + 60)) - 30;
+    const sy = 24 + (hash(s * 5 + 1) % Math.max(10, floor - 70));
+    for (let i = 0; i < 9; i++) R(c, '#2a8fbd', sx + (hash(s * 31 + i) % 22), sy + (hash(s * 17 + i * 3) % 10), 2, 1);
+  }
+  // a turtle crossing in the distance
+  const tx = Math.round(W + 30 - mod(t * 3.2, W + 160));
+  const ty = Math.round(floor * 0.55 + Math.sin(t * 0.6) * 6);
+  R(c, '#1f7fae', tx + 2, ty - 2, 9, 5); R(c, '#1f7fae', tx + 3, ty - 3, 7, 7); R(c, '#1f7fae', tx - 2, ty - 1, 4, 3);
+  R(c, '#1f7fae', tx + 3, ty + 3 + Math.round(Math.sin(t * 3)), 3, 2); R(c, '#1f7fae', tx + 8, ty - 5 - Math.round(Math.sin(t * 3)), 3, 2);
+  ridge(c, W, floor, '#1a6f9c', 3, 7, 23, 11, scroll * 0.3);
+  R(c, '#e6d3a0', 0, floor, W, FLOOR_H); R(c, '#fff0c4', 0, floor, W, 1);
+  const s0 = Math.floor(scroll);
+  for (let x = 0; x < W; x++) {
+    const wx = x + s0;
+    if (Math.floor(wx / 3) % 3 === 0) R(c, '#cdb882', x, floor + 3 + (Math.floor(wx / 9) % 2) * 2);
+    if (hash(wx + 55) % 41 === 0) { R(c, '#ff9f7a', x, floor + 2, 3, 1); R(c, '#ff9f7a', x + 1, floor + 1); }
+  }
+  for (let i = 0; i < 6; i++) {
+    const bx = hash(i + 131) % W;
+    const by = Math.round(mod(hash(i + 177) % floor - t * (6 + (i % 3) * 2), floor));
+    R(c, 'rgba(235,250,255,.8)', bx + Math.round(Math.sin(t + i)), by);
+  }
+}
+
+function ruinsBackground(c: Ctx, W: number, H: number, scroll: number, t: number): void {
+  const floor = H - FLOOR_H;
+  const water = ['#36a89f', '#2e958f', '#27827f', '#20706f', '#1a5f60', '#144e51', '#0f3f43', '#0b3136'];
+  water.forEach((col, i) => R(c, col, 0, Math.round((i * floor) / water.length), W, Math.ceil(floor / water.length) + 1));
+  for (let i = 0; i < Math.ceil(W / 26) + 1; i++) {
+    for (let y = 0; y < floor * 0.6; y++) {
+      c.fillStyle = `rgba(210,255,235,${0.09 * (1 - y / (floor * 0.6))})`;
+      c.fillRect(Math.round(i * 26 - 8 + y / 3 + Math.sin(t * 0.35 + i) * 2), y, 5 + (i % 2) * 3, 1);
+    }
+  }
+  // colonnades in the distance: pillars, some joined by lintels
+  const colonnade = (color: string, pitch: number, base: number, amp: number, seed: number, offset: number): void => {
+    const start = Math.floor(offset);
+    for (let cell = Math.floor(start / pitch) - 1; cell <= Math.floor((start + W) / pitch) + 1; cell++) {
+      const x = cell * pitch - start;
+      const h = base + (hash(seed + cell) % amp);
+      R(c, color, x, floor - h, 4, h); R(c, color, x - 1, floor - h, 6, 2);
+      if (hash(seed + cell * 3) % 3 !== 0) R(c, color, x, floor - h - 3, pitch + 4, 3);
+    }
+  };
+  colonnade('#1b6a69', 19, 26, 26, 91, scroll * 0.14);
+  colonnade('#155654', 13, 12, 18, 37, scroll * 0.32);
+  R(c, '#6f7f78', 0, floor, W, FLOOR_H); R(c, '#a9b8ad', 0, floor, W, 1);
+  const s0 = Math.floor(scroll);
+  for (let x = 0; x < W; x++) {
+    const wx = x + s0;
+    if (wx % 9 === 0) R(c, '#55645d', x, floor + 1, 1, FLOOR_H - 1);
+    if (hash(wx + 300) % 7 === 0) R(c, '#4f9a57', x, floor + 1 + (hash(wx) % 2));
+  }
+  R(c, '#55645d', 0, floor + 4, W, 1);
+  for (let i = 0; i < 7; i++) {
+    const bx = hash(i + 231) % W;
+    const by = Math.round(mod(hash(i + 277) % floor - t * (4 + (i % 3) * 2), floor));
+    R(c, 'rgba(220,255,240,.7)', bx + Math.round(Math.sin(t + i)), by, 1 + (i % 4 === 0 ? 1 : 0), 1 + (i % 4 === 0 ? 1 : 0));
+  }
+}
+
 export const THEMES: Record<ThemeId, {
   dark: boolean;
   /** Thickness of a solid ceiling the player cannot rise through. */
@@ -862,6 +1099,8 @@ export const THEMES: Record<ThemeId, {
   reef: { dark: false, ceiling: 0, background: reefBackground },
   deep: { dark: true, ceiling: 0, background: deepBackground, glow: deepFloorGlow },
   ice: { dark: false, ceiling: 5, background: iceBackground },
+  sea: { dark: false, ceiling: 0, background: seaBackground },
+  ruins: { dark: false, ceiling: 0, background: ruinsBackground },
 };
 
 /** A banded pool of light around a point; everything outside it is dimmed. */

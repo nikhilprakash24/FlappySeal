@@ -40,6 +40,8 @@ svg.px { display: block; shape-rendering: crispEdges; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .trio .nes-btn { font-size: 10px; padding: 10px 2px; }
+.maprow { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: 8px; }
+.maprow .nes-btn { font-size: 9px; padding: 10px 0; }
 .nes-btn { margin: 0; font-size: 12px; padding: 12px 6px; }
 .nes-btn.lg { font-size: 16px; padding: 16px 6px; }
 .nes-container { margin: 0 4px; }

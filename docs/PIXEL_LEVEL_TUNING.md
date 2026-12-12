@@ -114,6 +114,53 @@ can be passed on either side.
 | `narwhal` | Floating | Charges at `charge` on top of the scroll speed | `charge` |
 | `mine`, `rustMine`, `frostMine` | Floating | Tethered sea mine in three finishes | |
 
+## The tuning board
+
+Open `tune.html` (run `npm run dev`, then `/tune.html`). It shows every number in this document as a control and, beside it:
+
+- **Level preview**: the first 24 obstacles of a run as the generator would build them, with the safe path drawn as a dotted line.
+- **Spawn mix**: each piece's real share of spawns after `from` and the difficulty's hazard multiplier.
+- **Speed and opening**: how both change over 60 obstacles.
+- **Balance check**: an automatic player plays 40 runs and reports median, worst and best score, how many runs end before 5, coins per run, and which piece ended each run. The automatic player only steers toward the widest clear space, so use it to compare settings, not to predict a person's score.
+- **Try it**: play the level with the numbers as they are.
+
+"Use in game" saves the numbers in the browser (the menu then shows CUSTOM TUNING ACTIVE); "Back to shipped numbers" removes that. To make a change permanent, copy the JSON from the board into `src/pixel/levels.json` and run `npm run sync:levels`.
+
+## Fairness
+
+`fairness` at the top of the file applies to every map.
+
+| Field | Meaning |
+| --- | --- |
+| `reach` | The generator keeps a safe path through the level. Between two obstacles that path may move at most `reach` x (steps until arrival) x (the animal's climb rate). Lower is kinder. Above 1 can ask for a climb the animal cannot make. |
+| `floatClearance` | Pixels kept between the safe path and anything floating beside it (on top of half the opening and the thing's up-down travel). |
+
+Walls put their opening on the safe path. Floating pieces are placed above or below it. So whatever the weights are, there is always a way through that the animal can reach.
+
+## Lives, mercy and coins
+
+| Field | Meaning |
+| --- | --- |
+| `lives` | Hits a run can take. 1 ends the run on the first hit. Sunken City uses 3. |
+| `mercy` | Seconds after a hit during which nothing can hurt the animal. It is also pushed back toward open water. |
+| `coins.chance` | Chance that a trail of coins follows an obstacle. 0 turns coins off. |
+| `coins.from` | First obstacle number that may have coins. |
+| `coins.count` | Coins in a trail (low, high). |
+| `coins.step` | Pixels between coins. |
+| `coins.risk` | How far the trail bends off the safe path (low, high). 0 is on the path; 1 is about 22 px away. |
+
+Coins collected are added to a running total kept on the device.
+
+## Open Sea and Sunken City pieces
+
+| Piece | Kind | Parameters |
+| --- | --- | --- |
+| `sardineSchool` | wall | `cols` width in columns, `density` 0-1, `charge` extra speed toward the player. Fills the water except the safe path. |
+| `barracuda` | float | `charge` speed toward the player, `lead` steps of warning marker at the screen edge before it arrives. |
+| `pufferfish` | float | `bob`, `bobSpeed`, `puff` how many pixels it grows when inflated. |
+| `angelfish` | float | `count` fish in the group, `bob`, `bobSpeed`, `charge`. |
+| `ruins` | wall | Broken column above and below the opening. |
+
 ## Recipes
 
 - **Make a map easier:** raise `gap.start` and `gap.min`, widen both `spacing` ranges, lower `scroll.max`.

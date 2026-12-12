@@ -1,12 +1,12 @@
 /**
  * The pixel build's game loop: one low-resolution canvas, fixed 60 Hz steps.
- * Everything about what appears where comes from levels.json.
+ * Everything about what appears where comes from levels.json, through the Generator.
  */
 
 import { getCharacterConfig } from '../config/characters';
 import { SEAL_CONFIG } from '../config/constants';
 import {
-  animalArt, drawCurrent, drawDarkness, FLOOR_H, PIECES, THEMES,
+  animalArt, drawCoin, drawCurrent, drawDarkness, FLOOR_H, PIECES, THEMES,
   type AnimalArt, type AnimalId, type Ctx, type Obstacle, type Rect,
 } from './art';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
@@ -20,18 +20,21 @@ const BASE = { gravity: 0.11, impulse: 1.75, maxV: 2.3, drag: 0.985 };
 
 type State = 'ready' | 'playing' | 'dying' | 'over';
 interface Current { x: number; w: number; force: number }
+interface Coin { x: number; y: number }
 
 export interface GameEvents {
   onStart(): void;
   onScore(score: number): void;
-  onGameOver(score: number): void;
+  onCoins(coins: number): void;
+  onLives(lives: number): void;
+  onGameOver(score: number, coins: number): void;
 }
 
 const overlap = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /** Small seeded generator so a run's layout can be reproduced from its seed. */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -40,6 +43,151 @@ function mulberry32(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+export function animalPhysics(animal: AnimalId): { gravity: number; up: number; down: number; maxV: number } {
+  const cfg = getCharacterConfig(animal).physics;
+  return {
+    gravity: BASE.gravity * (cfg.gravity / SEAL_CONFIG.GRAVITY),
+    up: BASE.impulse * (Math.abs(cfg.swimUpForce) / Math.abs(SEAL_CONFIG.SWIM_UP_FORCE)),
+    down: BASE.impulse * (cfg.diveDownForce / SEAL_CONFIG.DIVE_DOWN_FORCE),
+    maxV: BASE.maxV * (cfg.maxVelocityY / SEAL_CONFIG.MAX_VELOCITY),
+  };
+}
+
+/** One spawn: the obstacle, how far to the next one, and what sits in the open water after it. */
+export interface Spawn {
+  piece: string;
+  obstacle: Obstacle;
+  spacing: number;
+  /** The safe height the player is expected to pass at. */
+  lane: number;
+  gap: number;
+  speed: number;
+  currents: { dx: number; w: number; force: number }[];
+  coins: { dx: number; y: number }[];
+}
+
+/**
+ * Turns a map's settings into a sequence of spawns. It keeps a "lane", the height of the last safe
+ * passage, and only places the next one where the animal can reach it in the distance available.
+ */
+export class Generator {
+  n = 0;
+  private lane: number;
+  private lastSpacing = 40;
+
+  constructor(
+    private map: MapConfig, private diff: Difficulty, private rnd: () => number,
+    private H: number, private hitH: number, private climb: number,
+  ) {
+    this.lane = this.top + (this.floor - this.top) * 0.45;
+  }
+
+  private get top(): number { return THEMES[this.map.theme].ceiling; }
+  private get floor(): number { return this.H - FLOOR_H; }
+
+  speedAt(n: number): number {
+    const s = this.map.scroll;
+    return Math.min(s.max, s.start + n * s.perObstacle) * this.diff.speed;
+  }
+
+  gapAt(n: number): number {
+    const g = this.map.gap;
+    return Math.max(g.min, g.start - n * g.shrinkPerObstacle) * this.diff.gap + Math.max(0, this.hitH - 6);
+  }
+
+  /** Each piece's share of spawns at obstacle number n, after `from` and the hazard multiplier. */
+  shares(n: number): { entry: PieceEntry; share: number }[] {
+    const m = this.map;
+    if (n < m.openers.count) return [{ entry: { piece: m.openers.piece, weight: 1 }, share: 1 }];
+    const pool = m.pieces.filter((p) => (p.from ?? 0) <= n && p.weight > 0)
+      .map((p) => ({ entry: p, w: p.weight * (p.hazard ? this.diff.hazards : 1) }));
+    const total = pool.reduce((sum, e) => sum + e.w, 0) || 1;
+    return pool.map((e) => ({ entry: e.entry, share: e.w / total }));
+  }
+
+  private range(r: Range): number {
+    return r[0] + (r[1] - r[0]) * this.rnd();
+  }
+
+  private pick(n: number): PieceEntry {
+    const pool = this.shares(n);
+    let roll = this.rnd();
+    for (const e of pool) {
+      roll -= e.share;
+      if (roll <= 0) return e.entry;
+    }
+    return pool[pool.length - 1].entry;
+  }
+
+  next(): Spawn {
+    const n = this.n++;
+    const m = this.map;
+    const entry = this.pick(n);
+    const def = PIECES[entry.piece];
+    const top = this.top;
+    const floor = this.floor;
+    const speed = this.speedAt(n);
+    const gap = this.gapAt(n);
+
+    // how far the lane may move: the steps available before arrival, at a cautious climbing rate
+    const reach = LEVELS.fairness.reach * (this.lastSpacing / speed) * this.climb;
+    const margin = gap / 2 + m.gap.edgeMargin;
+    const lo = Math.max(top + margin, this.lane - reach);
+    const hi = Math.min(floor - margin, this.lane + reach);
+    const lane = lo < hi ? lo + this.rnd() * (hi - lo) : Math.max(top + margin, Math.min(floor - margin, this.lane));
+
+    // a floating piece goes beside the lane, above or below, leaving the lane itself open
+    const bob = Array.isArray(entry.bob) ? (entry.bob as Range)[1] : 0;
+    const clear = gap / 2 + LEVELS.fairness.floatClearance + bob;
+    const want = entry.y ?? [0.15, 0.8];
+    const fits = (y: number): boolean => y >= top + 6 && y <= floor - 8;
+    const liked = (y: number): boolean => { const f = (y - top) / (floor - top); return f >= want[0] && f <= want[1]; };
+    const sides = [lane - clear, lane + clear].filter(fits);
+    const preferred = sides.filter(liked);
+    const choice = preferred.length ? preferred : sides;
+    const y = choice.length ? choice[Math.floor(this.rnd() * choice.length)] : (lane > (top + floor) / 2 ? top + 8 : floor - 10);
+
+    const obstacle = def.build({
+      H: this.H, W: VIEW_W, ceiling: top,
+      gapTop: Math.round(lane - gap / 2), gapBottom: Math.round(lane + gap / 2),
+      y,
+      seed: (this.rnd() * 2 ** 32) >>> 0,
+      num: (name, low, high) => {
+        const v = entry[name];
+        return Array.isArray(v) ? this.range(v as Range) : typeof v === 'number' ? v : this.range([low, high]);
+      },
+    });
+    const spacing = this.range(def.layout === 'gap' ? m.spacing.afterGap : m.spacing.afterFloat) * this.diff.spacing + obstacle.w / 2;
+    const room = spacing - obstacle.w - 10;
+    const spawn: Spawn = { piece: entry.piece, obstacle, spacing, lane, gap, speed, currents: [], coins: [] };
+
+    const cur = m.currents;
+    if (n >= Math.max(m.openers.count, cur.from ?? 0) && room >= cur.width[0] && this.rnd() < cur.chance * this.diff.currents) {
+      const w = Math.round(Math.min(room, this.range(cur.width)));
+      const up = this.rnd() < cur.upChance;
+      spawn.currents.push({ dx: obstacle.w + 5 + this.rnd() * (room - w), w, force: up ? -this.range(cur.up) : this.range(cur.down) });
+    }
+
+    // coins trace an arc that starts and ends on the lane; `risk` is how far the arc strays from it
+    const coins = m.coins;
+    if (n >= (coins.from ?? 0) && this.rnd() < coins.chance) {
+      const count = Math.round(this.range(coins.count));
+      if (count > 0 && room >= count * coins.step) {
+        const stray = this.range(coins.risk) * 22 * (this.rnd() < 0.5 ? -1 : 1);
+        const start = obstacle.w + 6 + this.rnd() * (room - count * coins.step);
+        for (let i = 0; i < count; i++) {
+          const arc = count > 1 ? Math.sin((i / (count - 1)) * Math.PI) : 1;
+          spawn.coins.push({ dx: start + i * coins.step, y: Math.max(top + 6, Math.min(floor - 6, lane + stray * arc)) });
+        }
+      }
+    }
+
+    this.lane = lane;
+    this.lastSpacing = spacing;
+    return spawn;
+  }
 }
 
 export class Game {
@@ -54,22 +202,28 @@ export class Game {
   private acc = 0;
 
   private map!: MapConfig;
-  private diff!: Difficulty;
+  private mapId = '';
   private art!: AnimalArt;
   private phys = { gravity: 0, up: 0, down: 0, maxV: 0 };
-  private rnd: () => number = Math.random;
+  private gen!: Generator;
   private y = 0;
   private vy = 0;
   private t = 0;
   private scroll = 0;
   private sinceSpawn = 0;
   private spacing = 0;
-  private spawned = 0;
+  private speed = 0.5;
   private score = 0;
+  private coinCount = 0;
+  private lives = 1;
+  private mercy = 0;
   private dying = 0;
   private inCurrent = 0;
-  private obstacles: Obstacle[] = [];
+  private lastHit = '';
+  private obstacles: (Obstacle & { piece?: string })[] = [];
   private currents: Current[] = [];
+  private coins: Coin[] = [];
+  private sparkles: { x: number; y: number; life: number }[] = [];
   private mask: HTMLCanvasElement | null = null;
 
   constructor(private canvas: HTMLCanvasElement, height: number, events: GameEvents) {
@@ -87,32 +241,34 @@ export class Game {
     this.mask = null;
   }
 
-  start(animal: AnimalId, mapId: string, difficultyId: string, seed = (Math.random() * 2 ** 32) >>> 0): void {
-    const cfg = getCharacterConfig(animal).physics;
+  /** Sets up a run. With `animate` false nothing is scheduled, for stepping by hand in simulations. */
+  start(animal: AnimalId, mapId: string, difficultyId: string, seed = (Math.random() * 2 ** 32) >>> 0, animate = true): void {
     this.art = animalArt(animal);
-    this.phys = {
-      gravity: BASE.gravity * (cfg.gravity / SEAL_CONFIG.GRAVITY),
-      up: BASE.impulse * (Math.abs(cfg.swimUpForce) / Math.abs(SEAL_CONFIG.SWIM_UP_FORCE)),
-      down: BASE.impulse * (cfg.diveDownForce / SEAL_CONFIG.DIVE_DOWN_FORCE),
-      maxV: BASE.maxV * (cfg.maxVelocityY / SEAL_CONFIG.MAX_VELOCITY),
-    };
-    this.map = LEVELS.maps[mapId] ?? Object.values(LEVELS.maps)[0];
-    this.diff = LEVELS.difficulties[difficultyId] ?? LEVELS.difficulties.normal;
-    this.rnd = mulberry32(seed);
+    this.phys = animalPhysics(animal);
+    this.mapId = LEVELS.maps[mapId] ? mapId : Object.keys(LEVELS.maps)[0];
+    this.map = LEVELS.maps[this.mapId];
+    const diff = LEVELS.difficulties[difficultyId] ?? LEVELS.difficulties.normal;
+    this.gen = new Generator(this.map, diff, mulberry32(seed), this.H, this.art.hit.h, this.phys.up * 0.5);
     this.y = Math.round(this.H * 0.4);
     this.vy = 0;
     this.scroll = 0;
     this.sinceSpawn = 0;
     this.spacing = 40;
-    this.spawned = 0;
+    this.speed = this.gen.speedAt(0);
     this.score = 0;
+    this.coinCount = 0;
+    this.lives = Math.max(1, Math.round(this.map.lives ?? 1));
+    this.mercy = 0;
     this.dying = 0;
     this.inCurrent = 0;
+    this.lastHit = '';
     this.obstacles = [];
     this.currents = [];
+    this.coins = [];
+    this.sparkles = [];
     this.state = 'ready';
     this.paused = false;
-    if (!this.raf) {
+    if (animate && !this.raf) {
       this.last = performance.now();
       this.raf = requestAnimationFrame(this.frame);
     }
@@ -132,6 +288,10 @@ export class Game {
     return this.paused;
   }
 
+  livesLeft(): number {
+    return this.lives;
+  }
+
   tap(dir: 'up' | 'down'): void {
     if (this.paused) return;
     if (this.state === 'ready') {
@@ -145,11 +305,13 @@ export class Game {
   /** Snapshot for automated play-testing. */
   debugState(): {
     state: string; y: number; vy: number; h: number; hit: Rect; floor: number; ceiling: number; score: number;
+    coins: number; lives: number; lastHit: string;
     obstacles: { x: number; w: number; rects: Rect[] }[]; currents: Current[];
   } {
     return {
       state: this.state, y: this.y, vy: this.vy, h: this.art.h, hit: this.art.hit,
       floor: this.floor, ceiling: this.theme.ceiling, score: this.score,
+      coins: this.coinCount, lives: this.lives, lastHit: this.lastHit,
       obstacles: this.obstacles.map((o) => ({ x: o.x, w: o.w, rects: o.rects(this.t) })),
       currents: this.currents.map((c) => ({ ...c })),
     };
@@ -174,16 +336,8 @@ export class Game {
     return THEMES[this.map.theme];
   }
 
-  private get speed(): number {
-    const s = this.map.scroll;
-    return Math.min(s.max, s.start + this.spawned * s.perObstacle) * this.diff.speed;
-  }
-
-  private range(r: Range): number {
-    return r[0] + (r[1] - r[0]) * this.rnd();
-  }
-
-  private step(): void {
+  /** Advances exactly one 60 Hz step. */
+  step(): void {
     this.t += STEP;
     if (this.state === 'ready') {
       this.scroll += 0.25;
@@ -195,7 +349,7 @@ export class Game {
       this.y = Math.min(this.floor - this.art.h + 2, this.y + this.vy);
       if (--this.dying <= 0) {
         this.state = 'over';
-        this.events.onGameOver(this.score);
+        this.events.onGameOver(this.score, this.coinCount);
       }
       return;
     }
@@ -219,9 +373,11 @@ export class Game {
     this.scroll += v;
     this.sinceSpawn += v;
     if (this.sinceSpawn >= this.spacing) this.spawn();
+    if (this.mercy > 0) this.mercy--;
 
     const me: Rect = { x: PLAYER_X + this.art.hit.x, y: this.y + this.art.hit.y, w: this.art.hit.w, h: this.art.hit.h };
-    let hit = me.y + me.h >= this.floor;
+    let hit = '';
+    if (me.y + me.h >= this.floor) hit = 'seabed';
     for (const o of this.obstacles) {
       o.x -= v;
       o.update?.(o, PLAYER_X + this.art.w);
@@ -229,76 +385,52 @@ export class Game {
         o.passed = true;
         this.events.onScore(++this.score);
       }
-      if (hit || o.x > me.x + me.w || o.x + o.w < me.x) continue;
+      if (hit || this.mercy > 0 || o.x > me.x + me.w || o.x + o.w < me.x) continue;
       for (const r of o.rects(this.t)) {
-        if (overlap(me, { x: o.x + r.x, y: r.y, w: r.w, h: r.h })) { hit = true; break; }
+        if (overlap(me, { x: o.x + r.x, y: r.y, w: r.w, h: r.h })) { hit = o.piece ?? 'obstacle'; break; }
       }
     }
     this.obstacles = this.obstacles.filter((o) => o.x + o.w > -4);
-    if (hit) {
-      this.state = 'dying';
-      this.dying = 50;
-      this.vy = -1.2;
-    }
-  }
 
-  /** Weighted draw from the map's piece table; hazards scale with difficulty. */
-  private pickPiece(n: number): PieceEntry {
-    const m = this.map;
-    if (n < m.openers.count) return { piece: m.openers.piece, weight: 1 };
-    const pool = m.pieces
-      .filter((p) => (p.from ?? 0) <= n && p.weight > 0)
-      .map((p) => ({ p, w: p.weight * (p.hazard ? this.diff.hazards : 1) }));
-    let roll = this.rnd() * pool.reduce((sum, e) => sum + e.w, 0);
-    for (const e of pool) {
-      roll -= e.w;
-      if (roll <= 0) return e.p;
+    const grab: Rect = { x: me.x - 2, y: me.y - 2, w: me.w + 4, h: me.h + 4 };
+    for (const coin of this.coins) coin.x -= v;
+    this.coins = this.coins.filter((coin) => {
+      if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
+        this.events.onCoins(++this.coinCount);
+        this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });
+        return false;
+      }
+      return coin.x > -4;
+    });
+    this.sparkles = this.sparkles.filter((s) => { s.x -= v; return --s.life > 0; });
+
+    if (!hit) return;
+    this.lastHit = hit;
+    if (hit === 'seabed') { this.y = this.floor - this.art.hit.y - this.art.hit.h - 1; }
+    if (this.mercy > 0) { this.vy = -this.phys.up * 0.8; return; }   // already hurt: just bounce off the seabed
+    if (this.lives > 1) {
+      this.events.onLives(--this.lives);
+      this.mercy = Math.round((this.map.mercy ?? 1.2) * 60);
+      this.vy = -this.phys.up * 0.8;
+      return;
     }
-    return pool[pool.length - 1].p;
+    this.state = 'dying';
+    this.dying = 50;
+    this.vy = -1.2;
   }
 
   private spawn(): void {
-    const n = this.spawned++;
-    const m = this.map;
-    const entry = this.pickPiece(n);
-    const def = PIECES[entry.piece];
-    const top = this.theme.ceiling;
-    const water = this.floor - top;
-
-    const gap = Math.max(m.gap.min, m.gap.start - n * m.gap.shrinkPerObstacle) * this.diff.gap + Math.max(0, this.art.hit.h - 6);
-    const margin = gap / 2 + m.gap.edgeMargin;
-    const centre = top + margin + this.rnd() * Math.max(1, water - margin * 2);
-    const y = top + water * this.range(entry.y ?? [0.2, 0.75]);
-
-    const o = def.build({
-      H: this.H,
-      ceiling: top,
-      gapTop: Math.round(centre - gap / 2),
-      gapBottom: Math.round(centre + gap / 2),
-      y,
-      seed: (this.rnd() * 2 ** 32) >>> 0,
-      num: (name, low, high) => {
-        const v = entry[name];
-        return Array.isArray(v) ? this.range(v as Range) : typeof v === 'number' ? v : this.range([low, high]);
-      },
-    });
-    o.x = this.W + 2;
+    const s = this.gen.next();
+    const o: Obstacle & { piece?: string } = s.obstacle;
+    o.piece = s.piece;
+    o.x = this.W + 2 + (o.lead ?? 0);
+    const base = this.W + 2;
     this.obstacles.push(o);
+    for (const c of s.currents) this.currents.push({ x: base + c.dx, w: c.w, force: c.force });
+    for (const c of s.coins) this.coins.push({ x: base + c.dx, y: c.y });
     this.sinceSpawn = 0;
-    this.spacing = this.range(def.layout === 'gap' ? m.spacing.afterGap : m.spacing.afterFloat) * this.diff.spacing + o.w / 2;
-
-    // a current may fill part of the open stretch that follows
-    const cur = m.currents;
-    const room = this.spacing - o.w - 10;
-    if (n >= Math.max(m.openers.count, cur.from ?? 0) && room >= cur.width[0] && this.rnd() < cur.chance * this.diff.currents) {
-      const w = Math.round(Math.min(room, this.range(cur.width)));
-      const up = this.rnd() < cur.upChance;
-      this.currents.push({
-        x: o.x + o.w + 5 + this.rnd() * (room - w),
-        w,
-        force: up ? -this.range(cur.up) : this.range(cur.down),
-      });
-    }
+    this.spacing = s.spacing;
+    this.speed = this.gen.speedAt(this.gen.n);
   }
 
   private darkness(): HTMLCanvasElement {
@@ -311,7 +443,7 @@ export class Game {
     return this.mask;
   }
 
-  private render(): void {
+  render(): void {
     const c = this.ctx;
     const theme = this.theme;
     const shake = this.state === 'dying' && this.dying > 38 ? (this.dying % 2 ? 1 : -1) : 0;
@@ -319,18 +451,20 @@ export class Game {
     theme.background(c, this.W, this.H, this.scroll, this.t);
     if (!theme.dark) for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, this.map.theme === 'ice');
     for (const o of this.obstacles) o.draw(c, o.x, this.t);
+    if (!theme.dark) this.drawPickups(c);
 
     const fast = Math.abs(this.vy) > 0.8 || this.inCurrent !== 0;
     const frame = this.state === 'dying' ? 1 : Math.floor(this.t * (fast ? 10 : 5)) % 2;
     const px = PLAYER_X;
     const py = Math.round(this.y);
-    c.drawImage(this.art.frames[frame], px, py);
+    if (this.mercy <= 0 || Math.floor(this.t * 12) % 2 === 0) c.drawImage(this.art.frames[frame], px, py);
 
     if (theme.dark) {
       c.drawImage(this.darkness(), Math.round(px + this.art.w / 2 - this.W), Math.round(py + this.art.h / 2 - this.H));
       for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, false);
       theme.glow?.(c, this.W, this.H, this.scroll, this.t);
       for (const o of this.obstacles) o.glow?.(c, o.x, this.t);
+      this.drawPickups(c);
     }
     if (this.state === 'dying' && this.dying > 44) {
       c.fillStyle = 'rgba(255,255,255,.75)';
@@ -338,6 +472,74 @@ export class Game {
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
   }
+
+  private drawPickups(c: Ctx): void {
+    for (const coin of this.coins) drawCoin(c, coin.x, coin.y, this.t);
+    for (const s of this.sparkles) {
+      const r = 6 - Math.floor(s.life / 3);
+      c.fillStyle = '#fff3a0';
+      c.fillRect(Math.round(s.x) - r, Math.round(s.y), 1, 1); c.fillRect(Math.round(s.x) + r, Math.round(s.y), 1, 1);
+      c.fillRect(Math.round(s.x), Math.round(s.y) - r, 1, 1); c.fillRect(Math.round(s.x), Math.round(s.y) + r, 1, 1);
+    }
+  }
+}
+
+/** Steers toward the middle of the widest open band among the nearest obstacles. Used for balance testing. */
+export function botStep(g: Game): void {
+  const s = g.debugState();
+  if (s.state === 'ready') { g.tap('up'); return; }
+  if (s.state !== 'playing') return;
+  const near = s.obstacles.filter((o) => o.x + o.w > 10 && o.x < 62).slice(0, 2);
+  let target = s.ceiling + (s.floor - s.ceiling) * 0.45;
+  if (near.length) {
+    const bands = near.flatMap((o) => o.rects.map((r) => [r.y - 2, r.y + r.h + 2])).sort((a, b) => a[0] - b[0]);
+    let best = [s.ceiling, s.ceiling];
+    let cur = s.ceiling;
+    for (const [y0, y1] of bands) { if (y0 - cur > best[1] - best[0]) best = [cur, y0]; cur = Math.max(cur, y1); }
+    if (s.floor - cur > best[1] - best[0]) best = [cur, s.floor];
+    target = (best[0] + best[1]) / 2;
+  }
+  const mid = s.y + s.h / 2;
+  if (mid > target + 2 && s.vy > -0.2) g.tap('up');
+  else if (mid < target - 9 && s.vy < 0.8) g.tap('down');
+}
+
+/** Draws the opening stretch of a run as one long strip, as the generator would lay it out. */
+export function renderRunStrip(canvas: HTMLCanvasElement, mapId: string, difficultyId: string, animal: AnimalId, seed: number, count: number): Spawn[] {
+  const m = LEVELS.maps[mapId];
+  const theme = THEMES[m.theme];
+  const H = 150;
+  const art = animalArt(animal);
+  const gen = new Generator(m, LEVELS.difficulties[difficultyId] ?? LEVELS.difficulties.normal, mulberry32(seed), H, art.hit.h, animalPhysics(animal).up * 0.5);
+  const spawns: Spawn[] = [];
+  const xs: number[] = [];
+  let x = 46;
+  for (let i = 0; i < count; i++) { const s = gen.next(); spawns.push(s); xs.push(x); x += s.spacing; }
+  const W = Math.ceil(x + 10);
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d')!;
+  theme.background(c, W, H, 0, 1.2);
+  spawns.forEach((s, i) => {
+    for (const cur of s.currents) drawCurrent(c, xs[i] + cur.dx, cur.w, H, cur.force, 1.2, m.theme === 'ice');
+  });
+  spawns.forEach((s, i) => { s.obstacle.x = xs[i]; s.obstacle.draw(c, xs[i], 1.2); });
+  if (theme.dark) {
+    theme.glow?.(c, W, H, 0, 1.2);
+    spawns.forEach((s, i) => s.obstacle.glow?.(c, xs[i], 1.2));
+  }
+  spawns.forEach((s, i) => { for (const coin of s.coins) drawCoin(c, xs[i] + coin.dx, coin.y, 1.2); });
+  // the lane: where the generator expects the player to pass
+  c.fillStyle = 'rgba(255,255,255,.85)';
+  let prev = { x: 12, y: theme.ceiling + (H - FLOOR_H - theme.ceiling) * 0.45 };
+  spawns.forEach((s, i) => {
+    const to = { x: xs[i] + s.obstacle.w / 2, y: s.lane };
+    const steps = Math.max(1, Math.round((to.x - prev.x) / 3));
+    for (let k = 0; k <= steps; k += 1) c.fillRect(Math.round(prev.x + ((to.x - prev.x) * k) / steps), Math.round(prev.y + ((to.y - prev.y) * k) / steps), 1, 1);
+    prev = to;
+  });
+  c.drawImage(art.frames[0], 12 - art.w / 2, Math.round(theme.ceiling + (H - FLOOR_H - theme.ceiling) * 0.45 - art.h / 2));
+  return spawns;
 }
 
 /** A still strip showing every piece a map can spawn, plus a current if it has them. */
@@ -346,19 +548,22 @@ export function renderGallery(canvas: HTMLCanvasElement, mapId: string): void {
   const theme = THEMES[m.theme];
   const H = 150;
   const names = [...new Set([m.openers.piece, ...m.pieces.map((p) => p.piece)])];
-  const W = 20 + names.length * 46 + (m.currents.chance > 0 ? 70 : 0);
+  const W = 20 + names.length * 46 + (m.currents.chance > 0 ? 70 : 0) + (m.coins.chance > 0 ? 40 : 0);
   canvas.width = W;
   canvas.height = H;
   const c = canvas.getContext('2d')!;
   theme.background(c, W, H, 40, 1.2);
+  let edge = W;
   if (m.currents.chance > 0) {
     drawCurrent(c, W - 64, 24, H, -0.1, 1.2, false);
     drawCurrent(c, W - 32, 24, H, 0.07, 1.2, false);
+    edge -= 70;
   }
+  if (m.coins.chance > 0) for (let i = 0; i < 4; i++) drawCoin(c, edge - 34 + i * 8, 70 - Math.round(Math.sin((i / 3) * Math.PI) * 8), 1.2 + i * 0.13);
   const obstacles = names.map((name, i) => {
     const entry = m.pieces.find((p) => p.piece === name);
     const o = PIECES[name].build({
-      H, ceiling: theme.ceiling, gapTop: 44 + (i % 2) * 8, gapBottom: 92 + (i % 2) * 8, y: 60 + (i % 3) * 12, seed: 1000 + i * 7919,
+      H, W, ceiling: theme.ceiling, gapTop: 44 + (i % 2) * 8, gapBottom: 92 + (i % 2) * 8, y: 60 + (i % 3) * 12, seed: 1000 + i * 7919,
       num: (key, low, high) => { const v = entry?.[key]; return Array.isArray(v) ? (v[0] + v[1]) / 2 : (low + high) / 2; },
     });
     o.x = 14 + i * 46;

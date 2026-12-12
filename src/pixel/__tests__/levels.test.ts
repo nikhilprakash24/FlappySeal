@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PIECES, THEMES } from '../art';
-import { DIFFICULTY_IDS, levelProblems, LEVELS, MAP_IDS } from '../levels';
+import { difficultyIds, levelProblems, LEVELS, mapIds } from '../levels';
 
 describe('levels.json', () => {
   it('only names pieces and themes that exist', () => {
@@ -15,14 +15,14 @@ describe('levels.json', () => {
   });
 
   it('defines at least one map and a normal difficulty', () => {
-    expect(MAP_IDS.length).toBeGreaterThan(0);
-    expect(DIFFICULTY_IDS).toContain('normal');
+    expect(mapIds().length).toBeGreaterThan(0);
+    expect(difficultyIds()).toContain('normal');
   });
 
   it('keeps every opening wider than the largest animal can need', () => {
-    for (const id of MAP_IDS) {
+    for (const id of mapIds()) {
       const m = LEVELS.maps[id];
-      for (const d of DIFFICULTY_IDS) {
+      for (const d of difficultyIds()) {
         expect(m.gap.min * LEVELS.difficulties[d].gap, `${id} on ${d}`).toBeGreaterThanOrEqual(26);
       }
     }
