@@ -106,8 +106,8 @@ function seg<T extends string>(title: string, options: T[], names: (o: T) => str
 /* ---------- what each piece parameter means ---------- */
 
 const PIECE_NAMES: Record<string, string> = {
-  reef: 'Coral and rock gap', tube: 'Tube worm gap', wreck: 'Shipwreck gap', vent: 'Vent chimney gap', ribs: 'Whale ribs gap',
-  ice: 'Ice gap', ruins: 'Ruined column gap', mine: 'Sea mine', jellyfish: 'Jellyfish', glowJelly: 'Glowing jellyfish',
+  coralRock: 'Coral and rock gap', tubeCoral: 'Tube coral gap', wreck: 'Shipwreck gap', vent: 'Vent chimney gap', ribs: 'Whale ribs gap',
+  iceGap: 'Ice gap', rustMine: 'Rusty sea mine', frostMine: 'Frosted sea mine', ruins: 'Ruined column gap', mine: 'Sea mine', jellyfish: 'Jellyfish', glowJelly: 'Glowing jellyfish',
   anglerfish: 'Anglerfish', iceKeel: 'Drifting ice keel', fallingIcicle: 'Falling icicle', narwhal: 'Narwhal',
   sardineSchool: 'Sardine school', barracuda: 'Barracuda', pufferfish: 'Pufferfish', angelfish: 'Angelfish group',
 };
