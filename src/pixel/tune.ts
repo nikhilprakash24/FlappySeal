@@ -5,7 +5,7 @@
 
 import './tune.css';
 import { PIECES, THEMES, type AnimalId } from './art';
-import { Game, Generator, animalPhysics, botStep, mulberry32, renderRunStrip } from './game';
+import { Game, Generator, animalPhysics, botStep, makeTunnel, mulberry32, renderRunStrip, renderTunnelStrip } from './game';
 import { animalArt } from './art';
 import {
   LEVELS, clearOverride, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
@@ -16,13 +16,17 @@ type Bag = Record<string, unknown>;
 const ANIMALS: AnimalId[] = ['seal', 'otter', 'sealion'];
 const ANIMAL_NAMES: Record<AnimalId, string> = { seal: 'Seal', otter: 'Otter', sealion: 'Sea lion' };
 const PREVIEW_H = 150;
+/** Simulated players: how often they miss a chance to act, and how far their aim wanders (pixels). */
+const SKILLS = { novice: { miss: 0.78, err: 22 }, average: { miss: 0.62, err: 15 }, expert: { miss: 0.35, err: 8 }, perfect: { miss: 0, err: 0 } };
 
 const view = {
   map: mapIds()[0],
   diff: difficultyIds().includes('normal') ? 'normal' : difficultyIds()[0],
   animal: 'seal' as AnimalId,
   seed: 7,
+  skill: 'average' as keyof typeof SKILLS,
 };
+const tunnelOf = (): import('./levels').TunnelConfig | undefined => LEVELS.maps[view.map]?.tunnel;
 
 /* ---------- small DOM helpers ---------- */
 
@@ -107,21 +111,28 @@ function seg<T extends string>(title: string, options: T[], names: (o: T) => str
 
 const PIECE_NAMES: Record<string, string> = {
   coralRock: 'Coral and rock gap', tubeCoral: 'Tube coral gap', wreck: 'Shipwreck gap', vent: 'Vent chimney gap', ribs: 'Whale ribs gap',
-  iceGap: 'Ice gap', rustMine: 'Rusty sea mine', frostMine: 'Frosted sea mine', ruins: 'Ruined column gap', mine: 'Sea mine', jellyfish: 'Jellyfish', glowJelly: 'Glowing jellyfish',
+  iceGap: 'Ice gap', rustMine: 'Rusty sea mine', frostMine: 'Frosted sea mine', ruins: 'Ruined column gap',
+  boulder: 'Floating boulder', basaltBoulder: 'Floating basalt boulder', iceChunk: 'Floating ice chunk',
+  cruise: 'Cruise: gentle wander', drift: 'Drift: long climb or descent', wave: 'Wave: rolling up and down', squeeze: 'Squeeze: pinch to the tightest', chamber: 'Chamber: wide room full of things', teeth: 'Teeth: spikes from roof and floor',
+  mine: 'Sea mine', jellyfish: 'Jellyfish', glowJelly: 'Glowing jellyfish',
   anglerfish: 'Anglerfish', iceKeel: 'Drifting ice keel', fallingIcicle: 'Falling icicle', narwhal: 'Narwhal',
   sardineSchool: 'Sardine school', barracuda: 'Barracuda', pufferfish: 'Pufferfish', angelfish: 'Angelfish group',
 };
 const PARAM_NAMES: Record<string, string> = {
   bob: 'Up-down travel (px)', bobSpeed: 'Up-down speed', charge: 'Swim speed toward you', lead: 'Warning time (steps)',
   puff: 'Puffed size (px)', count: 'Fish in group', cols: 'School width (columns)', density: 'School density (0-1)',
-  trigger: 'Drop distance (px)', fallAccel: 'Fall acceleration', y: 'Height band (0 top, 1 seabed)',
+  trigger: 'Drop distance (px)', fallAccel: 'Fall acceleration', y: 'Height band (0 top, 1 seabed)', size: 'Half-width (px)',
+  length: 'Length (px)', drift: 'Middle moves up/down by (px)', wave: 'Wave height (px)', wavelength: 'Wave length (px)',
+  open: 'Opening multiplier', squeeze: 'Pinch (0 none, 1 tightest)', teeth: 'Spike reach (0-1 of free space)', toothGap: 'Distance between spikes (px)',
+  toothWidth: 'Spike half-width (px)', obstacles: 'Obstacle density multiplier', fromDistance: 'First appears after (px travelled)',
 };
 
 function pieceCard(entry: Bag): HTMLElement {
-  const id = String(entry.piece);
+  const isMove = entry.move !== undefined;
+  const id = String(entry.piece ?? entry.move);
   const box = el('div', 'piece');
   const head = el('header');
-  const layout = PIECES[id]?.layout === 'gap' ? 'wall with an opening' : 'floats beside the safe path';
+  const layout = isMove ? 'tunnel move' : PIECES[id]?.layout === 'gap' ? 'wall with an opening' : 'floats beside the safe path';
   const title = el('div');
   title.append(el('div', 'name', PIECE_NAMES[id] ?? id), el('div', 'note', `${id} · ${layout}`));
   const hazard = el('label', 'check');
@@ -130,7 +141,8 @@ function pieceCard(entry: Bag): HTMLElement {
   tick.checked = entry.hazard === true;
   tick.addEventListener('change', () => { if (tick.checked) entry.hazard = true; else delete entry.hazard; changed(); });
   hazard.append(tick, 'Scales with difficulty');
-  head.append(title, hazard);
+  head.append(title);
+  if (!isMove) head.append(hazard);
   box.append(head);
 
   const mini = el('div', 'mini');
@@ -143,18 +155,18 @@ function pieceCard(entry: Bag): HTMLElement {
     mini.append(f);
   };
   field('Weight (share of spawns)', numInput(entry.weight as number, 0, 1, 0.005, `${id} weight`, (v) => { entry.weight = v; }));
-  field('First appears at obstacle', numInput((entry.from as number) ?? 0, 0, 60, 1, `${id} first obstacle`, (v) => { entry.from = v; }));
+  if (!isMove) field('First appears at obstacle', numInput((entry.from as number) ?? 0, 0, 60, 1, `${id} first obstacle`, (v) => { entry.from = v; }));
   for (const key of Object.keys(entry)) {
-    if (['piece', 'weight', 'hazard', 'from'].includes(key)) continue;
+    if (['piece', 'move', 'dir', 'weight', 'hazard', 'from'].includes(key)) continue;
     const v = entry[key];
     const label = PARAM_NAMES[key] ?? key;
     if (Array.isArray(v) && v.length === 2) {
       const r = v as Range;
       field(label,
-        numInput(r[0], 0, 200, 0.01, `${id} ${label}, lowest`, (x) => { r[0] = x; }), 'to',
-        numInput(r[1], 0, 200, 0.01, `${id} ${label}, highest`, (x) => { r[1] = x; }));
+        numInput(r[0], 0, 2000, 0.01, `${id} ${label}, lowest`, (x) => { r[0] = x; }), 'to',
+        numInput(r[1], 0, 2000, 0.01, `${id} ${label}, highest`, (x) => { r[1] = x; }));
     } else if (typeof v === 'number') {
-      field(label, numInput(v, 0, 200, 0.01, `${id} ${label}`, (x) => { entry[key] = x; }));
+      field(label, numInput(v, 0, 20000, 0.01, `${id} ${label}`, (x) => { entry[key] = x; }));
     }
   }
   box.append(mini);
@@ -261,7 +273,49 @@ function buildControls(): void {
     knob('Currents', 'Multiplies the chance of currents.', d, 'currents', 0, 2.5, 0.05),
   );
 
-  left.replaceChildren(fair, forgive, pace, mix, cur, coins, diff);
+  const tn = tunnelOf() as unknown as Record<string, Bag> | undefined;
+  if (!tn) { left.replaceChildren(fair, forgive, pace, mix, cur, coins, diff); return; }
+  const tb = tn as unknown as Bag;
+  const view2 = card('View', `${mapName} · how far the camera is pulled back`);
+  view2.append(
+    knob('Width shown (game px)', 'Pixels of world across the screen. Larger is more zoomed out: the animal looks smaller and the player sees further ahead. The open-water maps use 78.', tb, 'view', 78, 220, 1),
+    knob('World height (px)', 'Height of the world the tunnel winds through. Screens shorter than this follow the animal up and down.', tb, 'worldHeight', 160, 360, 1),
+    knob('Animal position from the left (px)', 'Further right leaves less time to react.', tb, 'playerX', 8, 70, 1),
+  );
+  const shape = card('Tunnel shape', mapName);
+  shape.append(
+    knob('Ramp distance (px)', 'How far into a run speed, corridor and opening reach their end values. At normal speed 1,000 px is about 20 seconds.', tb, 'rampDistance', 1000, 30000, 100),
+    rangeKnob('Opening: start to end (px)', 'Usual roof-to-floor height at the start of a run and at the end of the ramp. Moves widen or pinch it.', tb, 'open', 40, 220, 1),
+    knob('Corridor at start (px)', 'Height that is always kept clear around the safe path, at the start. Nothing may enter it: not rock, not obstacles.', m.gap, 'start', 26, 90, 1),
+    knob('Corridor at end of ramp (px)', 'The same, once the ramp distance is covered.', m.gap, 'min', 26, 90, 1),
+    knob('Tightest pinch (x corridor)', 'A squeeze never closes below the corridor times this. 1 means rock on both sides of the corridor.', tb, 'tightest', 1, 2, 0.05),
+    knob('Speed at start', 'Pixels the tunnel scrolls per step at the start.', m.scroll, 'start', 0.3, 1.4, 0.01),
+    knob('Speed at end of ramp', 'Faster travel also flattens the route, because the safe path may only be as steep as the animal can follow.', m.scroll, 'max', 0.3, 1.8, 0.01),
+    rangeKnob('Path swing at obstacles (0-1)', 'How far toward a wall the safe path moves to get round an obstacle, as a share of the free space. Higher means bigger dodges.', tb, 'laneSwing', 0, 1, 0.05),
+    knob('Rock roughness (px)', 'Random bumps on the rock. They only ever cut away from the path, so they never make it harder.', tb, 'roughness', 0, 12, 1),
+    knob('Least rock at top and bottom (px)', 'Keeps a strip of rock visible at the edges of the world.', tb, 'rockMin', 4, 40, 1),
+    rangeKnob('Distance after a wall piece (px)', 'Room before the next obstacle after a wall with an opening. Each move scales this by its density.', m.spacing, 'afterGap', 30, 240, 1),
+    rangeKnob('Distance after a floating piece (px)', 'Room before the next obstacle after a floating one.', m.spacing, 'afterFloat', 30, 240, 1),
+    knob('Warm-up obstacles', `Obstacles at the start that are always "${LEVELS.maps[view.map].openers.piece}".`, m.openers, 'count', 0, 6, 1),
+  );
+  const wallsBox = el('div', 'knob');
+  const wallsSel = el('select');
+  for (const [v, label] of [['hurt', 'Touching rock costs a life'], ['bounce', 'Rock only pushes back']]) { const o = el('option', '', label); o.value = v; wallsSel.append(o); }
+  wallsSel.value = String(tb.walls);
+  wallsSel.setAttribute('aria-label', 'What rock does');
+  wallsSel.addEventListener('change', () => { tb.walls = wallsSel.value; changed(); });
+  const wallsNums = el('div', 'nums');
+  wallsNums.append(wallsSel);
+  wallsBox.append(el('label', '', 'What rock does'), wallsNums, el('div', 'hint', 'With lives above 1, a hit also gives the safe time set under Forgiveness.'));
+  shape.append(wallsBox);
+  const score = card('Score', mapName);
+  score.append(
+    knob('Distance per point (px)', 'One point each time this many pixels are covered.', tn.score, 'pxPerPoint', 10, 400, 5),
+    knob('Points per obstacle passed', 'Bonus for each obstacle left behind.', tn.score, 'perObstacle', 0, 10, 1),
+  );
+  const moves = card('Tunnel moves', `${mapName} · each stretch of tunnel is one move, drawn by weight`);
+  for (const mv of LEVELS.maps[view.map].tunnel!.moves) moves.append(pieceCard(mv as unknown as Bag));
+  left.replaceChildren(view2, shape, moves, mix, coins, forgive, score, fair, diff);
 }
 
 /* ---------- right column: what the numbers do ---------- */
@@ -292,7 +346,16 @@ const simRows = el('div', 'rows');
 const simNote = el('p', 'note', 'Not run yet.');
 const simBtn = el('button', 'primary', 'Run 40 games');
 simBtn.type = 'button';
-simCard.append(simBtn, simStats, simRows, simNote);
+const skillRow = el('div', 'seg');
+for (const k of Object.keys(SKILLS) as (keyof typeof SKILLS)[]) {
+  const b = el('button', '', k[0].toUpperCase() + k.slice(1));
+  b.type = 'button';
+  b.dataset.skill = k;
+  b.addEventListener('click', () => { view.skill = k; skillRow.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.skill === k))); });
+  b.setAttribute('aria-pressed', String(k === view.skill));
+  skillRow.append(b);
+}
+simCard.append(el('p', 'note', 'Simulated player (tunnel maps):'), skillRow, simBtn, simStats, simRows, simNote);
 
 const playCard = card('Try it', 'plays with the numbers as they are now');
 const playBox = el('div', 'play');
@@ -317,7 +380,47 @@ const problems = el('p', 'note');
 const json = el('textarea');
 json.readOnly = true;
 json.setAttribute('aria-label', 'levels.json with the current numbers');
-saveCard.append(saveRow, problems, json);
+const who = el('input');
+who.placeholder = 'Your name';
+who.setAttribute('aria-label', 'Your name');
+who.style.cssText = 'background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 8px;min-width:0;flex:1';
+const note = el('textarea');
+note.placeholder = 'What did you change, and what did it feel like? What should we keep, fix or cut?';
+note.setAttribute('aria-label', 'Notes for your proposal');
+note.style.minHeight = '84px';
+const sendRow = el('div', 'seg');
+const dl = el('button', 'primary', 'Download proposal');
+const up = el('button', '', 'Open a proposal');
+dl.type = 'button'; up.type = 'button';
+const picker = el('input');
+picker.type = 'file'; picker.accept = '.json,application/json'; picker.hidden = true;
+sendRow.append(who, dl, up, picker);
+dl.addEventListener('click', () => {
+  const proposal = { format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, levels: LEVELS };
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(proposal, null, 2)], { type: 'application/json' }));
+  a.download = `proposal-${view.map}-${(who.value.trim() || 'tester').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+up.addEventListener('click', () => picker.click());
+picker.addEventListener('change', async () => {
+  const file = picker.files?.[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const levels = data.levels ?? data;
+    if (!levels.maps || !levels.difficulties || !levels.fairness) throw new Error('not a proposal');
+    for (const key of Object.keys(LEVELS)) delete (LEVELS as unknown as Bag)[key];
+    Object.assign(LEVELS, levels);
+    if (data.map && LEVELS.maps[data.map]) view.map = data.map;
+    if (typeof data.seed === 'number') view.seed = data.seed;
+    who.value = data.author ?? ''; note.value = data.note ?? '';
+    buildControls(); changed(); restartPlay();
+  } catch { problems.className = 'note warn'; problems.textContent = 'That file is not a FlappySeal proposal.'; }
+  picker.value = '';
+});
+saveCard.append(saveRow, problems, el('h3', '', 'Send your changes back'), el('p', 'note', 'A proposal is one file holding every number as you have it now, your notes, and the last balance check. Send the file to the team; they open it here with "Open a proposal" to play exactly what you played.'), note, sendRow, json);
 
 right.append(previewCard, mixCard, curveCard, simCard, playCard, saveCard);
 
@@ -327,6 +430,17 @@ function generator(): Generator {
 }
 
 function drawPreview(): void {
+  if (tunnelOf()) {
+    const gen = renderTunnelStrip(stripCanvas, view.map, view.diff, view.animal, view.seed, 2200);
+    stripCanvas.style.width = `${stripCanvas.width * 2}px`;
+    stripCanvas.style.height = `${stripCanvas.height * 2}px`;
+    legend.replaceChildren(
+      el('span', '', 'Dotted line: the safe path. Yellow lines: where each move starts.'),
+      el('span', '', `${gen.spawns.filter((s) => s.x < 2200).length} obstacles`), el('span', '', `${gen.coins.filter((c) => c.x < 2200).length} coins`),
+      el('span', '', `${gen.skipped} dropped for lack of room`),
+    );
+    return;
+  }
   const spawns = renderRunStrip(stripCanvas, view.map, view.diff, view.animal, view.seed, 24);
   stripCanvas.style.width = `${stripCanvas.width * 2}px`;
   stripCanvas.style.height = `${stripCanvas.height * 2}px`;
@@ -338,7 +452,26 @@ function drawPreview(): void {
   );
 }
 
+function shareRow(name: string, share: number, hazard: boolean): HTMLElement {
+  const row = el('div', 'row');
+  const track = el('div', 'track');
+  const fill = el('div', hazard ? 'fill hazard' : 'fill');
+  fill.style.width = `${(share * 100).toFixed(1)}%`;
+  track.append(fill);
+  row.append(el('span', '', name), track, el('span', 'val', `${(share * 100).toFixed(1)}%`));
+  return row;
+}
+
 function drawMix(): void {
+  if (tunnelOf()) {
+    const g = makeTunnel(LEVELS.maps[view.map], LEVELS.difficulties[view.diff], view.animal, view.seed);
+    mixRows.replaceChildren(el('h3', '', 'Obstacles'));
+    for (const s of g.pieceShares(99).sort((a, b) => b.share - a.share)) mixRows.append(shareRow(PIECE_NAMES[s.entry.piece] ?? s.entry.piece, s.share, s.entry.hazard === true));
+    mixRows.append(el('h3', '', 'Tunnel moves'));
+    for (const s of g.moveShares(1e9).sort((a, b) => b.share - a.share)) mixRows.append(shareRow((PIECE_NAMES[s.entry.move] ?? s.entry.move).split(':')[0], s.share, false));
+    mixNote.textContent = 'Shares once everything has unlocked. Red bars scale with difficulty. Weights are rescaled to 100%.';
+    return;
+  }
   const gen = generator();
   const m = LEVELS.maps[view.map];
   const late = Math.max(m.openers.count, ...m.pieces.map((p) => p.from ?? 0));
@@ -359,6 +492,23 @@ function drawMix(): void {
 }
 
 function drawCurves(): void {
+  const tn = tunnelOf();
+  if (tn) {
+    const g = makeTunnel(LEVELS.maps[view.map], LEVELS.difficulties[view.diff], view.animal, view.seed);
+    const far = tn.rampDistance * 1.25;
+    const K = 50;
+    const at = (f: (d: number) => number): number[] => Array.from({ length: K + 1 }, (_, i) => f((i / K) * far));
+    const line = (vals: number[], lo: number, hi: number, color: string): string =>
+      `<polyline points="${vals.map((v, i) => `${(34 + (i / K) * 356).toFixed(1)},${(112 - ((v - lo) / (hi - lo || 1)) * 96).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2"/>`;
+    const opens = at((d) => g.openAt(d)); const cors = at((d) => g.corridorAt(d)); const speeds = at((d) => g.speedAt(d)); const slopes = at((d) => g.slopeAt(d));
+    chart.innerHTML = `<line x1="34" y1="112" x2="390" y2="112" stroke="#2a355c"/>`
+      + [0, 0.5, 1].map((f) => `<text x="${34 + f * 356}" y="126" fill="#9aa6cc" font-size="9" text-anchor="middle">${Math.round(f * far)} px</text>`).join('')
+      + line(opens, 0, 230, '#7ddc8a') + line(cors, 0, 230, '#4cc2ff') + line(speeds, 0.2, 1.8, '#f7d51d')
+      + `<text x="4" y="14" fill="#7ddc8a" font-size="10">opening</text><text x="4" y="27" fill="#4cc2ff" font-size="10">corridor</text><text x="4" y="40" fill="#f7d51d" font-size="10">speed</text>`;
+    const look = (tn.view - tn.playerX) / speeds[0] / 60;
+    curveNote.textContent = `Opening ${opens[0].toFixed(0)} to ${opens[K].toFixed(0)} px, corridor ${cors[0].toFixed(0)} to ${cors[K].toFixed(0)} px, speed ${speeds[0].toFixed(2)} to ${speeds[K].toFixed(2)} px per step. Steepest safe path: ${Math.round(Math.atan(slopes[0]) * 57.3)} degrees at the start, ${Math.round(Math.atan(slopes[K]) * 57.3)} at the end. The player sees ${look.toFixed(1)} seconds ahead at the start, ${((tn.view - tn.playerX) / speeds[K] / 60).toFixed(1)} at the end.`;
+    return;
+  }
   const gen = generator();
   const N = 60;
   const speeds: number[] = [];
@@ -382,7 +532,9 @@ let simToken = 0;
 function runSim(): void {
   const token = ++simToken;
   const runs = 40;
-  const cap = 60;
+  const tunnel = tunnelOf();
+  const cap = tunnel ? 150 : 60;
+  const skill = tunnel && view.skill !== 'perfect' ? { ...SKILLS[view.skill], rnd: mulberry32(99) } : undefined;
   const canvas = el('canvas');
   const scores: number[] = [];
   const coinCounts: number[] = [];
@@ -399,9 +551,10 @@ function runSim(): void {
     const until = performance.now() + 24;
     while (i < runs && performance.now() < until) {
       over = false;
+      g.resize(tunnel ? tunnel.worldHeight : PREVIEW_H);
       g.start(view.animal, view.map, view.diff, 1000 + i * 7919, false);
       let steps = 0;
-      while (!over && steps++ < 60 * 240 && g.debugState().score < cap) { botStep(g); g.step(); }
+      while (!over && steps++ < 60 * 240 && g.debugState().score < cap) { botStep(g, skill); g.step(); }
       const s = g.debugState();
       scores.push(s.score);
       coinCounts.push(s.coins);
@@ -438,6 +591,7 @@ function showSim(scores: number[], coins: number[], deaths: Record<string, numbe
     row.append(el('span', '', PIECE_NAMES[piece] ?? piece), track, el('span', 'val', String(n)));
     simRows.append(row);
   }
+  if (tunnelOf()) { simNote.textContent = `${scores.length} runs as ${ANIMAL_NAMES[view.animal]} on ${LEVELS.maps[view.map].name}, ${LEVELS.difficulties[view.diff].name}, simulated ${view.skill} player, stopped at ${cap}${capped ? ` (${capped} got there)` : ''}. Bars: what ended the run. The simulated player follows the safe path but misses some chances to act and lets its aim wander; use it to compare settings, not to predict real scores.`; return; }
   simNote.textContent = `${scores.length} runs as ${ANIMAL_NAMES[view.animal]} on ${LEVELS.maps[view.map].name}, ${LEVELS.difficulties[view.diff].name}, stopped at ${cap}${capped ? ` (${capped} got there)` : ''}. Bars: what ended the run. The automatic player only steers toward the widest clear space, so it is weaker than a person against things that move toward you; read these as a comparison between settings, not as what players will score.`;
 }
 
@@ -456,6 +610,7 @@ const play = new Game(playCanvas, PREVIEW_H, {
 
 function restartPlay(): void {
   playCoins = 0;
+  play.resize(tunnelOf() ? tunnelOf()!.worldHeight : PREVIEW_H);
   play.start(view.animal, view.map, view.diff);
   playCanvas.style.width = `${playCanvas.width * 2}px`;
   playScore.textContent = '';

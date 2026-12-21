@@ -6,10 +6,11 @@
 import { getCharacterConfig } from '../config/characters';
 import { SEAL_CONFIG } from '../config/constants';
 import {
-  animalArt, drawCoin, drawCurrent, drawDarkness, FLOOR_H, PIECES, THEMES,
+  animalArt, drawCoin, drawCurrent, drawDarkness, drawTunnel, FLOOR_H, PIECES, THEMES, TUNNEL_SKINS,
   type AnimalArt, type AnimalId, type Ctx, type Obstacle, type Rect,
 } from './art';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
+import { TunnelGen } from './tunnel';
 
 export const VIEW_W = 78;
 const PLAYER_X = 12;
@@ -43,6 +44,27 @@ export function mulberry32(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Builds the tunnel generator for a map, wired to the real obstacle art. */
+export function makeTunnel(map: MapConfig, diff: Difficulty, animal: AnimalId, seed: number): TunnelGen<Obstacle> {
+  const t = map.tunnel!;
+  const art = animalArt(animal);
+  return new TunnelGen<Obstacle>({
+    map, diff, rnd: mulberry32(seed), hitH: art.hit.h, climb: animalPhysics(animal).up * 0.5,
+    layoutOf: (piece) => PIECES[piece].layout,
+    make: (ask) => {
+      // a private generator per piece, so building it twice (once to measure, once for real) gives the same piece
+      const r = mulberry32(ask.seed ^ 0x5bd1e995);
+      return PIECES[ask.piece].build({
+        H: t.worldHeight, W: t.view, ceiling: 0, gapTop: ask.gapTop, gapBottom: ask.gapBottom, y: ask.y, seed: ask.seed,
+        num: (name, low, high) => {
+          const v = ask.entry[name];
+          return Array.isArray(v) ? v[0] + (v[1] - v[0]) * r() : typeof v === 'number' ? v : low + (high - low) * r();
+        },
+      });
+    },
+  });
 }
 
 export function animalPhysics(animal: AnimalId): { gravity: number; up: number; down: number; maxV: number } {
@@ -191,8 +213,12 @@ export class Generator {
 }
 
 export class Game {
-  readonly W = VIEW_W;
+  W = VIEW_W;
   H: number;
+  private maxH: number;
+  private tun: TunnelGen<Obstacle> | null = null;
+  private camY = 0;
+  private passed = 0;
   private ctx: Ctx;
   private events: GameEvents;
   private state: State = 'over';
@@ -228,15 +254,20 @@ export class Game {
 
   constructor(private canvas: HTMLCanvasElement, height: number, events: GameEvents) {
     this.H = height;
+    this.maxH = height;
     this.events = events;
     this.ctx = canvas.getContext('2d')!;
     this.resize(height);
   }
 
-  resize(height: number): void {
-    this.H = height;
+  /** Sets the tallest view the screen allows; a map's own width and world height are applied on top. */
+  resize(height: number, mapId?: string): void {
+    this.maxH = height;
+    const t = mapId ? LEVELS.maps[mapId]?.tunnel : this.map?.tunnel;
+    this.W = t ? t.view : VIEW_W;
+    this.H = t ? Math.min(t.worldHeight, height) : height;
     this.canvas.width = this.W;
-    this.canvas.height = height;
+    this.canvas.height = this.H;
     this.ctx.imageSmoothingEnabled = false;
     this.mask = null;
   }
@@ -248,13 +279,22 @@ export class Game {
     this.mapId = LEVELS.maps[mapId] ? mapId : Object.keys(LEVELS.maps)[0];
     this.map = LEVELS.maps[this.mapId];
     const diff = LEVELS.difficulties[difficultyId] ?? LEVELS.difficulties.normal;
+    this.resize(this.maxH);
+    this.tun = this.map.tunnel ? makeTunnel(this.map, diff, animal, seed) : null;
     this.gen = new Generator(this.map, diff, mulberry32(seed), this.H, this.art.hit.h, this.phys.up * 0.5);
     this.y = Math.round(this.H * 0.4);
+    this.passed = 0;
+    this.camY = 0;
+    if (this.tun) {
+      this.tun.ensure(this.W + 200);
+      this.y = this.tun.lane[this.px] - this.art.h / 2;
+      this.camY = this.cameraTarget();
+    }
     this.vy = 0;
     this.scroll = 0;
     this.sinceSpawn = 0;
     this.spacing = 40;
-    this.speed = this.gen.speedAt(0);
+    this.speed = this.tun ? this.tun.speedAt(0) : this.gen.speedAt(0);
     this.score = 0;
     this.coinCount = 0;
     this.lives = Math.max(1, Math.round(this.map.lives ?? 1));
@@ -307,8 +347,21 @@ export class Game {
     state: string; y: number; vy: number; h: number; hit: Rect; floor: number; ceiling: number; score: number;
     coins: number; lives: number; lastHit: string;
     obstacles: { x: number; w: number; rects: Rect[] }[]; currents: Current[];
+    /** Tunnel maps only: the safe height a little ahead of the animal. */
+    lane?: number; distance: number;
   } {
+    if (this.tun) {
+      const wx = Math.floor(this.scroll) + this.px;
+      return {
+        state: this.state, y: this.y, vy: this.vy, h: this.art.h, hit: this.art.hit,
+        floor: this.tun.floor[wx + 8] ?? this.H, ceiling: this.tun.ceil[wx + 8] ?? 0, score: this.score,
+        coins: this.coinCount, lives: this.lives, lastHit: this.lastHit,
+        obstacles: this.obstacles.map((o) => ({ x: o.x, w: o.w, rects: o.rects(this.t) })), currents: [],
+        lane: this.tun.lane[wx + 14], distance: this.scroll,
+      };
+    }
     return {
+      distance: this.scroll,
       state: this.state, y: this.y, vy: this.vy, h: this.art.h, hit: this.art.hit,
       floor: this.floor, ceiling: this.theme.ceiling, score: this.score,
       coins: this.coinCount, lives: this.lives, lastHit: this.lastHit,
@@ -336,9 +389,142 @@ export class Game {
     return THEMES[this.map.theme];
   }
 
+  /** Where the animal sits across the screen. */
+  private get px(): number {
+    return this.map?.tunnel ? this.map.tunnel.playerX : PLAYER_X;
+  }
+
+  private cameraTarget(): number {
+    const world = this.map.tunnel!.worldHeight;
+    return Math.max(0, Math.min(world - this.H, this.y + this.art.h / 2 - this.H / 2));
+  }
+
+  /** One step of a tunnel run. The open-water maps use the rest of step(). */
+  private stepTunnel(): void {
+    const tun = this.tun!;
+    const t = this.map.tunnel!;
+    const PX = this.px;
+    if (this.state === 'ready') {
+      this.y = tun.lane[PX] - this.art.h / 2 + Math.sin(this.t * 3) * 2;
+      return;
+    }
+    const col = (x: number): number => Math.max(0, Math.floor(this.scroll + x));
+    if (this.state === 'dying') {
+      this.vy = Math.min(3, this.vy + 0.2);
+      this.y = Math.min((tun.floor[col(PX + this.art.w / 2)] ?? t.worldHeight) - this.art.h + 2, this.y + this.vy);
+      if (--this.dying <= 0) { this.state = 'over'; this.events.onGameOver(this.score, this.coinCount); }
+      return;
+    }
+    if (this.state !== 'playing') return;
+
+    const v = this.speed = tun.speedAt(this.scroll);
+    this.vy = Math.max(-this.phys.maxV, Math.min(this.phys.maxV, (this.vy + this.phys.gravity) * BASE.drag));
+    this.y += this.vy;
+    this.scroll += v;
+    tun.ensure(this.scroll + this.W + 260);
+    while (tun.spawns.length && tun.spawns[0].x <= this.scroll + this.W + 2) {
+      const s = tun.spawns.shift()!;
+      const o: Obstacle & { piece?: string } = s.obstacle;
+      o.piece = s.piece;
+      o.x = s.x - this.scroll + (o.lead ?? 0);
+      this.obstacles.push(o);
+    }
+    while (tun.coins.length && tun.coins[0].x <= this.scroll + this.W + 2) {
+      const cn = tun.coins.shift()!;
+      this.coins.push({ x: cn.x - this.scroll, y: cn.y });
+    }
+    if (this.mercy > 0) this.mercy--;
+
+    const me: Rect = { x: PX + this.art.hit.x, y: this.y + this.art.hit.y, w: this.art.hit.w, h: this.art.hit.h };
+    let roof = 0;
+    let ground = t.worldHeight;
+    for (let wx = col(me.x); wx <= col(me.x + me.w); wx++) { roof = Math.max(roof, tun.ceil[wx] ?? 0); ground = Math.min(ground, tun.floor[wx] ?? t.worldHeight); }
+    let wall = '';
+    if (me.y < roof) wall = 'roof';
+    else if (me.y + me.h > ground) wall = 'floor';
+    if (wall) {
+      // never leave the animal inside rock, whatever the hit costs
+      this.y = Math.max(roof - this.art.hit.y + 1, Math.min(ground - this.art.hit.y - this.art.hit.h - 1, this.y));
+      this.vy = wall === 'roof' ? this.phys.down * 0.45 : -this.phys.up * 0.6;
+      me.y = this.y + this.art.hit.y;
+    }
+    let hit = wall && t.walls === 'hurt' ? wall : '';
+    for (const o of this.obstacles) {
+      o.x -= v;
+      o.update?.(o, PX + this.art.w);
+      if (!o.passed && o.x + o.w < PX) { o.passed = true; this.passed++; }
+      if (hit || this.mercy > 0 || o.x > me.x + me.w || o.x + o.w < me.x) continue;
+      for (const r of o.rects(this.t)) {
+        if (overlap(me, { x: o.x + r.x, y: r.y, w: r.w, h: r.h })) { hit = o.piece ?? 'obstacle'; break; }
+      }
+    }
+    this.obstacles = this.obstacles.filter((o) => o.x + o.w > -4);
+    const score = Math.floor(this.scroll / Math.max(1, t.score.pxPerPoint)) + this.passed * t.score.perObstacle;
+    if (score !== this.score) this.events.onScore(this.score = score);
+
+    const grab: Rect = { x: me.x - 2, y: me.y - 2, w: me.w + 4, h: me.h + 4 };
+    for (const coin of this.coins) coin.x -= v;
+    this.coins = this.coins.filter((coin) => {
+      if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
+        this.events.onCoins(++this.coinCount);
+        this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });
+        return false;
+      }
+      return coin.x > -4;
+    });
+    this.sparkles = this.sparkles.filter((s) => { s.x -= v; return --s.life > 0; });
+    this.camY += (this.cameraTarget() - this.camY) * 0.12;
+
+    if (!hit || this.mercy > 0) return;
+    this.lastHit = hit;
+    if (this.lives > 1) {
+      this.events.onLives(--this.lives);
+      this.mercy = Math.round((this.map.mercy ?? 1.2) * 60);
+      if (!wall) this.vy = this.y + this.art.h / 2 > (tun.lane[col(PX)] ?? this.y) ? -this.phys.up * 0.6 : this.phys.down * 0.45;
+      return;
+    }
+    this.state = 'dying';
+    this.dying = 50;
+    this.vy = -1.2;
+  }
+
+  private renderTunnel(): void {
+    const c = this.ctx;
+    const theme = this.theme;
+    const tun = this.tun!;
+    const skin = TUNNEL_SKINS[this.map.theme];
+    const cam = Math.round(this.camY);
+    const shake = this.state === 'dying' && this.dying > 38 ? (this.dying % 2 ? 1 : -1) : 0;
+    c.setTransform(1, 0, 0, 1, shake, 0);
+    theme.background(c, this.W, this.H, this.scroll * 0.6, this.t);
+    c.fillStyle = skin.dim;
+    c.fillRect(0, 0, this.W, this.H);
+    c.setTransform(1, 0, 0, 1, shake, -cam);
+    for (const o of this.obstacles) o.draw(c, o.x, this.t);
+    drawTunnel(c, this.W, cam, cam + this.H, this.scroll, tun.ceil, tun.floor, skin);
+    if (!theme.dark) this.drawPickups(c);
+    const fast = Math.abs(this.vy) > 0.8;
+    const frame = this.state === 'dying' ? 1 : Math.floor(this.t * (fast ? 10 : 5)) % 2;
+    const px = this.px;
+    const py = Math.round(this.y);
+    if (this.mercy <= 0 || Math.floor(this.t * 12) % 2 === 0) c.drawImage(this.art.frames[frame], px, py);
+    if (theme.dark) {
+      c.setTransform(1, 0, 0, 1, shake, 0);
+      c.globalAlpha = 0.55;     // the wider view needs more light than the open-water deep map
+      c.drawImage(this.darkness(), Math.round(px + this.art.w / 2 - this.W), Math.round(py - cam + this.art.h / 2 - this.H));
+      c.globalAlpha = 1;
+      c.setTransform(1, 0, 0, 1, shake, -cam);
+      for (const o of this.obstacles) o.glow?.(c, o.x, this.t);
+      this.drawPickups(c);
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.state === 'dying' && this.dying > 44) { c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(0, 0, this.W, this.H); }
+  }
+
   /** Advances exactly one 60 Hz step. */
   step(): void {
     this.t += STEP;
+    if (this.tun) { this.stepTunnel(); return; }
     if (this.state === 'ready') {
       this.scroll += 0.25;
       this.y = Math.round(this.H * 0.4) + Math.sin(this.t * 3) * 2;
@@ -444,6 +630,7 @@ export class Game {
   }
 
   render(): void {
+    if (this.tun) { this.renderTunnel(); return; }
     const c = this.ctx;
     const theme = this.theme;
     const shake = this.state === 'dying' && this.dying > 38 ? (this.dying % 2 ? 1 : -1) : 0;
@@ -485,10 +672,20 @@ export class Game {
 }
 
 /** Steers toward the middle of the widest open band among the nearest obstacles. Used for balance testing. */
-export function botStep(g: Game): void {
+export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () => number }): void {
   const s = g.debugState();
   if (s.state === 'ready') { g.tap('up'); return; }
   if (s.state !== 'playing') return;
+  if (s.lane !== undefined) {
+    // tunnel maps: follow the safe height, the way a player who reads the route would
+    // `skill` makes it human: it misses some chances to act, and its aim drifts off the ideal line
+    if (skill && skill.rnd() < skill.miss) return;
+    if (skill) s.lane += skill.err * Math.sin(s.distance / 41) * Math.sin(s.distance / 17 + 1);
+    const centre = s.y + s.h / 2;
+    if (centre > s.lane + 2 && s.vy > -0.2) g.tap('up');
+    else if (centre < s.lane - 6 && s.vy < 0.5) g.tap('down');
+    return;
+  }
   const near = s.obstacles.filter((o) => o.x + o.w > 10 && o.x < 62).slice(0, 2);
   let target = s.ceiling + (s.floor - s.ceiling) * 0.45;
   if (near.length) {
@@ -574,4 +771,40 @@ export function renderGallery(canvas: HTMLCanvasElement, mapId: string): void {
     theme.glow?.(c, W, H, 40, 1.2);
     obstacles.forEach((o) => o.glow?.(c, o.x, 1.2));
   }
+}
+
+/** Draws a stretch of a tunnel map exactly as the generator builds it, with the lane and where each move starts. */
+export function renderTunnelStrip(canvas: HTMLCanvasElement, mapId: string, difficultyId: string, animal: AnimalId, seed: number, length: number): TunnelGen<Obstacle> {
+  const m = LEVELS.maps[mapId];
+  const t = m.tunnel!;
+  const theme = THEMES[m.theme];
+  const skin = TUNNEL_SKINS[m.theme];
+  const gen = makeTunnel(m, LEVELS.difficulties[difficultyId] ?? LEVELS.difficulties.normal, animal, seed);
+  gen.ensure(length);
+  const W = length;
+  const H = t.worldHeight;
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d')!;
+  for (let x = 0; x < W; x += 260) { c.save(); c.translate(x, 0); c.beginPath(); c.rect(0, 0, 260, H); c.clip(); theme.background(c, 260, H, x, 1.2); c.restore(); }
+  c.fillStyle = skin.dim;
+  c.fillRect(0, 0, W, H);
+  const shown = gen.spawns.filter((s) => s.x < W);
+  shown.forEach((s) => s.obstacle.draw(c, s.x, 1.2));
+  drawTunnel(c, W, 0, H, 0, gen.ceil, gen.floor, skin);
+  if (theme.dark) shown.forEach((s) => s.obstacle.glow?.(c, s.x, 1.2));
+  for (const coin of gen.coins) if (coin.x < W) drawCoin(c, coin.x, coin.y, 1.2);
+  c.fillStyle = 'rgba(255,255,255,.9)';
+  for (let x = 0; x < W; x += 3) c.fillRect(x, Math.round(gen.lane[x]), 1, 1);
+  c.font = '7px monospace';
+  for (const l of gen.log) {
+    if (l.x >= W) break;
+    c.fillStyle = 'rgba(247,213,29,.55)';
+    c.fillRect(l.x, 0, 1, H);
+    c.fillStyle = '#f7d51d';
+    c.fillText(l.move, l.x + 3, 8);
+  }
+  const art = animalArt(animal);
+  c.drawImage(art.frames[0], t.playerX, Math.round(gen.lane[t.playerX] - art.h / 2));
+  return gen;
 }

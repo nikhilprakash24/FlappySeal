@@ -70,6 +70,13 @@ function boot(): void {
   let k = 1;
   let H = 150;
   const measure = (): void => {
+    const t = LEVELS.maps[state.map].tunnel;
+    if (t) {
+      // tunnel maps set their own zoom; the scale may be fractional so the chosen width always fits
+      k = Math.min(window.innerWidth / t.view, window.innerHeight / Math.min(200, t.worldHeight));
+      H = Math.min(t.worldHeight, Math.floor(window.innerHeight / k));
+      return;
+    }
     k = Math.max(1, Math.floor(window.innerWidth / VIEW_W));
     while (k > 1 && window.innerHeight / k < 120) k--;
     H = Math.max(120, Math.min(184, Math.floor(window.innerHeight / k)));
@@ -98,17 +105,19 @@ function boot(): void {
 
   const applyLayout = (): void => {
     const gameH = game.H;
-    stage.style.width = `${VIEW_W * k}px`;
+    const scale = (game.W * k) / (VIEW_W * UI_SCALE);     // the screens are drawn 390 wide, then scaled to the stage
+    stage.style.width = `${game.W * k}px`;
     stage.style.height = `${gameH * k}px`;
-    canvas.style.width = `${VIEW_W * k}px`;
+    canvas.style.width = `${game.W * k}px`;
     canvas.style.height = `${gameH * k}px`;
-    ui.style.height = `${gameH * UI_SCALE}px`;
-    ui.style.transform = `scale(${k / UI_SCALE})`;
+    ui.style.height = `${(gameH * k) / scale}px`;
+    ui.style.transform = `scale(${scale})`;
   };
+  game.resize(H, state.map);
   applyLayout();
   window.addEventListener('resize', () => {
     measure();
-    if (state.screen !== 'play') game.resize(H);
+    if (state.screen !== 'play') game.resize(H, state.map);
     applyLayout();
   });
 
@@ -117,9 +126,10 @@ function boot(): void {
     state.score = 0;
     state.coins = 0;
     state.started = false;
-    game.resize(H);
-    applyLayout();
+    measure();
+    game.resize(H, state.map);
     game.start(state.animal, state.map, state.difficulty);
+    applyLayout();
     render();
   };
 
@@ -217,7 +227,7 @@ function boot(): void {
     if (name === 'play') return play();
     if (name === 'pause') game.setPaused(!game.isPaused());
     if (name === 'menu' || name === 'animals') { game.stop(); state.screen = name; }
-    if (name === 'map' && id) { state.map = id; write(KEY.map, id); }
+    if (name === 'map' && id) { state.map = id; write(KEY.map, id); measure(); game.resize(H, id); applyLayout(); }
     if (name === 'difficulty' && id) { state.difficulty = id; write(KEY.difficulty, id); }
     if (name === 'pick' && id && unlocked(id as AnimalId)) { state.animal = id as AnimalId; write(KEY.animal, id); }
     render();

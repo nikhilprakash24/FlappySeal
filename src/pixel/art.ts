@@ -785,6 +785,34 @@ function ruinsGap(H: number, gapTop: number, gapBottom: number, seed: number): O
   });
 }
 
+/** A rock that hangs in open water, attached to nothing. */
+function boulder(y: number, seed: number, size: number, p: Pal): Obstacle {
+  const hw = Math.max(4, Math.round(size));
+  const hh = Math.max(4, Math.round(size * 0.72));
+  const [cv, c] = makeCanvas(hw * 2 + 4, hh * 2 + 4);
+  const top = Math.round(y) - hh - 2;
+  const half = (r: number): number => Math.max(1, Math.round(hw * Math.sqrt(Math.max(0, 1 - (r * r) / ((hh + 0.5) * (hh + 0.5)))) - wob(seed, r + hh + 8)));
+  for (let r = -hh; r <= hh; r++) R(c, INK, hw + 1 - half(r), r + hh + 1, half(r) * 2 + 2, 3);
+  const rects: Rect[] = [];
+  for (let r = -hh; r <= hh; r++) {
+    const w = half(r);
+    R(c, p.base, hw + 2 - w, r + hh + 2, w * 2, 1);
+    if (r < -hh * 0.3) R(c, p.light, hw + 2 - w, r + hh + 2, Math.max(1, Math.round(w * 0.9)), 1);
+    if (r > hh * 0.35) R(c, p.dark, hw + 2 - Math.round(w * 0.4), r + hh + 2, w + Math.round(w * 0.4), 1);
+    if (hash(seed + r * 5) % 4 === 0) R(c, r < 0 ? p.base : p.light, hw + 2 - w + 1 + (hash(seed + r) % Math.max(1, w * 2 - 2)), r + hh + 2);
+    if ((r + hh) % 3 === 0) {
+      let m = w;
+      for (let k = r; k <= Math.min(hh, r + 2); k++) m = Math.min(m, half(k));
+      rects.push({ x: hw + 2 - m, y: top + r + hh + 2, w: m * 2, h: Math.min(3, hh - r + 1) });
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = hw + 2 - 4 + i * 4 + (hash(seed + i) % 2);
+    for (let j = 0; j < 2 + (hash(seed + i * 9) % 3); j++) R(c, j % 2 ? '#35b06e' : '#1c7448', x, hh * 2 + 3 - j - (i === 1 ? 0 : 1));
+  }
+  return { x: 0, w: hw * 2 + 4, passed: false, rects: () => rects, draw: (ctx, sx) => ctx.drawImage(cv, Math.round(sx), top) };
+}
+
 /** A spinning coin, centred on (x, y). */
 export function drawCoin(c: Ctx, x: number, y: number, t: number): void {
   const X = Math.round(x);
@@ -836,6 +864,9 @@ export const PIECES: Record<string, { layout: 'gap' | 'float'; build(k: PieceCtx
   mine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_STEEL) },
   rustMine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_RUST) },
   frostMine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_FROST) },
+  boulder: { layout: 'float', build: (k) => boulder(k.y, k.seed, k.num('size', 8, 14), ROCK) },
+  basaltBoulder: { layout: 'float', build: (k) => boulder(k.y, k.seed, k.num('size', 8, 14), BASALT) },
+  iceChunk: { layout: 'float', build: (k) => boulder(k.y, k.seed, k.num('size', 8, 14), { base: '#a8dcf0', light: '#eefcff', dark: '#5fa8cf' }) },
   ruins: { layout: 'gap', build: (k) => ruinsGap(k.H, k.gapTop, k.gapBottom, k.seed) },
   sardineSchool: { layout: 'gap', build: (k) => sardineSchool(k.H, k.ceiling, k.gapTop, k.gapBottom, k.seed, k.num('cols', 3, 4), k.num('density', 0.7, 0.9), k.num('charge', 0.15, 0.3)) },
   barracuda: { layout: 'float', build: (k) => barracuda(k.y, k.W, k.num('charge', 0.6, 0.9), k.num('lead', 24, 36)) },
@@ -1102,6 +1133,45 @@ export const THEMES: Record<ThemeId, {
   sea: { dark: false, ceiling: 0, background: seaBackground },
   ruins: { dark: false, ceiling: 0, background: ruinsBackground },
 };
+
+export interface TunnelSkin { base: string; light: string; dark: string; deep: string; dim: string }
+export const TUNNEL_SKINS: Record<ThemeId, TunnelSkin> = {
+  reef: { base: '#42578a', light: '#6c83bb', dark: '#283a66', deep: '#1b2748', dim: 'rgba(5,8,26,.38)' },
+  deep: { base: '#232a4a', light: '#3a4674', dark: '#11152a', deep: '#0a0d1c', dim: 'rgba(1,2,10,.3)' },
+  ice: { base: '#a8dcf0', light: '#eefcff', dark: '#5fa8cf', deep: '#7fbfe2', dim: 'rgba(20,60,100,.25)' },
+  sea: { base: '#2f6f8f', light: '#58a3c0', dark: '#1d4a66', deep: '#153a52', dim: 'rgba(5,20,40,.3)' },
+  ruins: { base: '#7c8a80', light: '#b4c2b4', dark: '#55645d', deep: '#3f4d47', dim: 'rgba(5,20,20,.32)' },
+};
+
+/** The rock above and below the tunnel, for the columns on screen. `scroll` is the world x of the left edge. */
+export function drawTunnel(c: Ctx, W: number, y0: number, y1: number, scroll: number, ceil: number[], floor: number[], skin: TunnelSkin): void {
+  const s0 = Math.floor(scroll);
+  for (let x = 0; x < W; x++) {
+    const wx = x + s0;
+    const cy = ceil[wx];
+    const fy = floor[wx];
+    if (cy === undefined || fy === undefined) continue;
+    const pcy = ceil[wx - 1] ?? cy;
+    const pfy = floor[wx - 1] ?? fy;
+    const h = hash(wx * 7 + 13);
+    if (cy > y0) {
+      R(c, skin.base, x, y0, 1, cy - y0);
+      if (cy - 9 - (h % 4) > y0) R(c, skin.deep, x, y0, 1, cy - 9 - (h % 4) - y0);
+      R(c, skin.dark, x, cy - 3, 1, 2);
+      if (h % 6 === 0) R(c, skin.light, x, cy - 5 - ((h >>> 4) % 3));
+      R(c, INK, x, Math.min(cy, pcy) - 1, 1, Math.abs(cy - pcy) + 1);
+      if (h % 23 === 0) for (let j = 0; j < 2 + ((h >>> 6) % 4); j++) R(c, j % 2 ? '#35b06e' : '#1c7448', x, cy + j);
+    }
+    if (fy < y1) {
+      R(c, skin.base, x, fy, 1, y1 - fy);
+      if (fy + 9 + (h % 5) < y1) R(c, skin.deep, x, fy + 9 + (h % 5), 1, y1 - fy - 9 - (h % 5));
+      R(c, skin.light, x, fy + 1, 1, 1 + ((h >>> 3) % 2));
+      if (h % 5 === 0) R(c, skin.dark, x, fy + 4 + ((h >>> 5) % 3));
+      R(c, INK, x, Math.min(fy, pfy), 1, Math.abs(fy - pfy) + 1);
+      if (h % 19 === 0) for (let j = 0; j < 2 + ((h >>> 7) % 4); j++) R(c, j % 2 ? '#35b06e' : '#1c7448', x, fy - 1 - j);
+    }
+  }
+}
 
 /** A banded pool of light around a point; everything outside it is dimmed. */
 export function drawDarkness(c: Ctx, W: number, H: number, cx: number, cy: number): void {

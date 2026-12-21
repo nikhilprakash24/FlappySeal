@@ -20,6 +20,54 @@ export interface PieceEntry {
   [param: string]: unknown;
 }
 
+/** One kind of tunnel stretch. Fields a move does not set fall back to plain values. */
+export interface MoveEntry {
+  move: string;
+  weight: number;
+  /** Earliest distance, in pixels travelled, at which this move may appear. */
+  fromDistance?: number;
+  /** Length of the stretch in pixels. */
+  length?: Range;
+  /** How far the middle of the tunnel moves up or down over the stretch. */
+  drift?: Range;
+  dir?: 'up' | 'down';
+  /** Height of a wave the tunnel follows, and the distance between crests. */
+  wave?: Range;
+  wavelength?: Range;
+  /** Multiplier on the usual opening (above 1 is a chamber). */
+  open?: Range;
+  /** 0 to 1: how far the stretch pinches toward the tightest allowed opening. */
+  squeeze?: Range;
+  /** 0 to 1: how far spikes reach across the free space; with their spacing and half-width in pixels. */
+  teeth?: Range;
+  toothGap?: Range;
+  toothWidth?: Range;
+  /** Multiplier on how many obstacles appear; 0 keeps the stretch empty. */
+  obstacles?: number;
+}
+
+export interface TunnelConfig {
+  /** Game pixels shown across the screen: larger is more zoomed out. */
+  view: number;
+  worldHeight: number;
+  playerX: number;
+  /** "hurt": touching rock costs a life. "bounce": rock only pushes back. */
+  walls: 'hurt' | 'bounce';
+  /** Distance over which speed, corridor and opening move from their start to their end values. */
+  rampDistance: number;
+  /** Usual roof-to-floor height at the start and at the end of the ramp. */
+  open: Range;
+  /** The tunnel never pinches below corridor x this. */
+  tightest: number;
+  /** Least rock kept at the top and bottom of the world. */
+  rockMin: number;
+  roughness: number;
+  /** How far toward a wall the lane swings to get past an obstacle, as a share of the free space. */
+  laneSwing: Range;
+  score: { pxPerPoint: number; perObstacle: number };
+  moves: MoveEntry[];
+}
+
 export interface MapConfig {
   name: string;
   short: string;
@@ -35,6 +83,8 @@ export interface MapConfig {
   pieces: PieceEntry[];
   currents: { chance: number; from?: number; width: Range; up: Range; down: Range; upChance: number };
   coins: { chance: number; from?: number; count: Range; step: number; risk: Range };
+  /** Present on tunnel maps; open-water (classic) maps leave it out. */
+  tunnel?: TunnelConfig;
 }
 
 export interface Difficulty {
@@ -100,6 +150,10 @@ export function levelProblems(knownPieces: string[], knownThemes: string[], file
     }
     if (m.gap.min > m.gap.start) out.push(`${id}: gap.min is larger than gap.start`);
     if (!(m.lives >= 1)) out.push(`${id}: lives must be 1 or more`);
+    if (m.tunnel) {
+      if (!m.tunnel.moves.some((mv) => mv.weight > 0 && !(mv.fromDistance! > 0))) out.push(`${id}: no tunnel move is available at the start`);
+      if (m.tunnel.open[1] < m.gap.min * m.tunnel.tightest) out.push(`${id}: tunnel opening ends smaller than the tightest allowed`);
+    }
   }
   return out;
 }

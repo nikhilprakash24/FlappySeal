@@ -1,0 +1,331 @@
+/**
+ * Tunnel generator: the cave the animal swims through, and everything placed inside it.
+ *
+ * No drawing and no DOM in here, so it runs the same in the game, the sandbox and plain tests.
+ * docs/TUNNEL_ALGORITHMS.md explains each step and every number it reads.
+ *
+ * The order of work for each stretch of tunnel ("segment"):
+ *   1. propose a shape  - a "move" from the level file sets where the middle goes and how tall the opening is
+ *   2. plan the lane    - the safe height; it may only climb or sink as fast as the animal can
+ *   3. carve            - rock is cut back wherever it would enter the clear corridor around the lane
+ *   4. place things     - obstacles go beside the lane, coins on or near it
+ */
+
+import { LEVELS, type Difficulty, type MapConfig, type MoveEntry, type PieceEntry, type Range, type TunnelConfig } from './levels';
+
+export interface Box { x: number; y: number; w: number; h: number }
+/** The least the generator needs to know about an obstacle: its width and where it is solid over time. */
+export interface Solid { w: number; rects(t: number): Box[]; lead?: number }
+export interface PieceAsk { piece: string; entry: PieceEntry; gapTop: number; gapBottom: number; y: number; seed: number }
+export interface TunnelSpawn<T> { x: number; piece: string; obstacle: T; lane: number }
+
+export interface TunnelOptions<T extends Solid> {
+  map: MapConfig;
+  diff: Difficulty;
+  rnd: () => number;
+  /** Height of the animal's solid area. */
+  hitH: number;
+  /** Vertical speed the animal can hold, in pixels per step. */
+  climb: number;
+  layoutOf(piece: string): 'gap' | 'float';
+  make(ask: PieceAsk): T;
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const lerp = (a: number, b: number, u: number): number => a + (b - a) * u;
+const smooth = (u: number): number => u * u * (3 - 2 * u);
+
+const hash = (n: number): number => {
+  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  return (x ^ (x >>> 16)) >>> 0;
+};
+/** Smooth 0..1 noise along x, used to roughen the rock outward (never inward). */
+const noise = (seed: number, x: number, cell: number): number => {
+  const i = Math.floor(x / cell);
+  const a = (hash(seed + i * 7919) % 1000) / 1000;
+  const b = (hash(seed + (i + 1) * 7919) % 1000) / 1000;
+  return lerp(a, b, smooth((x - i * cell) / cell));
+};
+
+export class TunnelGen<T extends Solid> {
+  /** Per world column: bottom edge of the roof, top edge of the floor, and the safe height. */
+  readonly ceil: number[] = [];
+  readonly floor: number[] = [];
+  readonly lane: number[] = [];
+  /** Things waiting to scroll into view, in order of x. */
+  readonly spawns: TunnelSpawn<T>[] = [];
+  readonly coins: { x: number; y: number }[] = [];
+  /** Where each move began, for previews and reports. */
+  readonly log: { x: number; move: string }[] = [];
+  /** Obstacles placed so far, and obstacles the generator had to drop because nothing fitted. */
+  n = 0;
+  skipped = 0;
+
+  private readonly t: TunnelConfig;
+  private x = 0;
+  private mid: number;
+  private open: number;
+  private offset = 0;
+  private laneNow: number;
+  private nextObstacle: number;
+  private readonly seed: number;
+
+  constructor(private o: TunnelOptions<T>) {
+    if (!o.map.tunnel) throw new Error('map has no tunnel settings');
+    this.t = o.map.tunnel;
+    this.mid = this.t.worldHeight / 2;
+    this.open = this.openAt(0);
+    this.laneNow = this.mid;
+    this.nextObstacle = this.t.view + 50;
+    this.seed = (o.rnd() * 2 ** 32) >>> 0;
+  }
+
+  /** 0 at the start of a run, 1 once the run has covered `rampDistance`. */
+  progress(dist: number): number { return clamp(dist / Math.max(1, this.t.rampDistance), 0, 1); }
+  speedAt(dist: number): number { const s = this.o.map.scroll; return lerp(s.start, s.max, this.progress(dist)) * this.o.diff.speed; }
+  /** Height of the corridor that is always kept clear around the lane. */
+  corridorAt(dist: number): number {
+    const g = this.o.map.gap;
+    return lerp(g.start, g.min, this.progress(dist)) * this.o.diff.gap + Math.max(0, this.o.hitH - 6);
+  }
+  /** Usual roof-to-floor height before a move changes it. */
+  openAt(dist: number): number { return lerp(this.t.open[0], this.t.open[1], this.progress(dist)) * this.o.diff.gap; }
+  /** Steepest the lane may run, in pixels of height per pixel of travel. */
+  slopeAt(dist: number): number { return (LEVELS.fairness.reach * this.o.climb) / this.speedAt(dist); }
+
+  private range(r: Range): number { return r[0] + (r[1] - r[0]) * this.o.rnd(); }
+
+  /** Each move's share at a given distance, after `fromDistance`. */
+  moveShares(dist: number): { entry: MoveEntry; share: number }[] {
+    const pool = this.t.moves.filter((m) => m.weight > 0 && (m.fromDistance ?? 0) <= dist);
+    const total = pool.reduce((s, m) => s + m.weight, 0) || 1;
+    return pool.map((m) => ({ entry: m, share: m.weight / total }));
+  }
+
+  /** Each piece's share at obstacle number n, after `from` and the difficulty's hazard multiplier. */
+  pieceShares(n: number): { entry: PieceEntry; share: number }[] {
+    const m = this.o.map;
+    if (n < m.openers.count) return [{ entry: { piece: m.openers.piece, weight: 1 }, share: 1 }];
+    const pool = m.pieces.filter((p) => (p.from ?? 0) <= n && p.weight > 0)
+      .map((p) => ({ entry: p, w: p.weight * (p.hazard ? this.o.diff.hazards : 1) }));
+    const total = pool.reduce((s, e) => s + e.w, 0) || 1;
+    return pool.map((e) => ({ entry: e.entry, share: e.w / total }));
+  }
+
+  private pick<E>(pool: { entry: E; share: number }[]): E {
+    let roll = this.o.rnd();
+    for (const e of pool) { roll -= e.share; if (roll <= 0) return e.entry; }
+    return pool[pool.length - 1].entry;
+  }
+
+  /** Makes sure the tunnel exists up to world column `until`. */
+  ensure(until: number): void {
+    while (this.x < until) this.segment();
+  }
+
+  private segment(): void {
+    const t = this.t;
+    const x0 = this.x;
+    const first = x0 === 0;
+    const mv: MoveEntry = first
+      ? { move: 'start', weight: 1, length: [t.view + 30, t.view + 30], obstacles: 0 }
+      : this.pick(this.moveShares(x0));
+    const len = Math.max(40, Math.round(this.range(mv.length ?? [140, 220])));
+    this.log.push({ x: x0, move: mv.move });
+
+    const H = t.worldHeight;
+    const rock = t.rockMin;
+    const C = this.corridorAt(x0);                 // the corridor only shrinks, so the start value is the safe one
+    const S = this.slopeAt(x0 + len);              // speed only rises, so the end value is the safe one
+    const half = C / 2 + 1;
+    const minOpen = Math.min(H - 2 * rock, C * t.tightest);
+    const open1 = clamp(this.openAt(x0 + len) * this.range(mv.open ?? [1, 1]), minOpen, H - 2 * rock);
+
+    // where the middle of the tunnel ends up; a drift that would leave the world turns the other way
+    const drift = this.range(mv.drift ?? [0, 0]);
+    const room = (d: number): number => Math.abs(clamp(this.mid + d, rock + open1 / 2, H - rock - open1 / 2) - this.mid);
+    const dir = mv.dir === 'up' ? -1 : mv.dir === 'down' ? 1 : this.o.rnd() < 0.5 ? -1 : 1;
+    const signed = room(drift * dir) >= room(-drift * dir) ? drift * dir : -drift * dir;
+    const mid1 = clamp(this.mid + signed, rock + open1 / 2, H - rock - open1 / 2);
+
+    const amp = this.range(mv.wave ?? [0, 0]);
+    const wavelength = Math.max(40, this.range(mv.wavelength ?? [100, 150]));
+    const squeeze = clamp(this.range(mv.squeeze ?? [0, 0]), 0, 1);
+
+    // 1. proposed shape, before anything is checked for fairness
+    const pc: number[] = [];
+    const pf: number[] = [];
+    const spine: number[] = [];
+    const opens: number[] = [];
+    for (let i = 0; i < len; i++) {
+      const u = (i + 1) / len;
+      const e = smooth(u);
+      let O = lerp(this.open, open1, e);
+      if (squeeze > 0) O -= (O - minOpen) * squeeze * Math.sin(Math.PI * u) ** 2;
+      let E = lerp(this.mid, mid1, e) + amp * Math.sin((2 * Math.PI * i) / wavelength) * Math.sin(Math.PI * u);
+      E = clamp(E, rock + O / 2, H - rock - O / 2);
+      spine.push(E); opens.push(O); pc.push(E - O / 2); pf.push(E + O / 2);
+    }
+
+    // 2a. things that pull the lane off the middle: obstacles to place, and teeth growing from the rock
+    interface Stop { i: number; entry?: PieceEntry; off: number }
+    const stops: Stop[] = [];
+    const knots: { i: number; off: number }[] = [{ i: 0, off: this.offset }];
+    const density = mv.obstacles ?? 1;
+    if (density > 0) {
+      while (this.nextObstacle < x0 + len - 60) {
+        const i = Math.max(0, Math.round(this.nextObstacle - x0));
+        const entry = this.pick(this.pieceShares(this.n + stops.length));
+        const side = this.o.rnd() < 0.5 ? -1 : 1;
+        const off = side * this.range(t.laneSwing) * Math.max(0, (opens[i] - C) / 2);
+        stops.push({ i, entry, off });
+        knots.push({ i: i - 12, off }, { i: i + 46, off });
+        const spacing = this.o.map.spacing;
+        this.nextObstacle += (this.range(this.o.layoutOf(entry.piece) === 'gap' ? spacing.afterGap : spacing.afterFloat) * this.o.diff.spacing) / density;
+      }
+    } else {
+      this.nextObstacle = Math.max(this.nextObstacle, x0 + len + 24);
+    }
+    if (mv.teeth) {
+      let i = 30;
+      let fromRoof = this.o.rnd() < 0.5;
+      while (i < len - 30) {
+        const hw = Math.round(this.range(mv.toothWidth ?? [10, 16]));
+        const free = Math.max(0, opens[i] - C * 1.1);
+        const depth = free * clamp(this.range(mv.teeth), 0, 1);
+        for (let j = -hw; j <= hw; j++) {
+          const k = i + j;
+          if (k < 0 || k >= len) continue;
+          const d = depth * (1 - Math.abs(j) / (hw + 1));
+          if (fromRoof) pc[k] = Math.max(pc[k], spine[k] - opens[k] / 2 + d);
+          else pf[k] = Math.min(pf[k], spine[k] + opens[k] / 2 - d);
+        }
+        const off = (fromRoof ? 1 : -1) * (free / 2) * 0.9;
+        knots.push({ i: i - hw - 10, off }, { i: i + hw + 10, off });
+        i += Math.round(this.range(mv.toothGap ?? [50, 70]));
+        fromRoof = !fromRoof;
+      }
+    }
+    knots.sort((a, b) => a.i - b.i);
+    const offAt = (i: number): number => {
+      let a = knots[0];
+      for (const k of knots) {
+        if (k.i > i) return a === k ? k.off : lerp(a.off, k.off, smooth(clamp((i - a.i) / Math.max(1, k.i - a.i), 0, 1)));
+        a = k;
+      }
+      return a.off;
+    };
+
+    // 2b + 3. the lane follows its target no faster than the animal can, and the rock is carved around it
+    let L = this.laneNow;
+    for (let i = 0; i < len; i++) {
+      const lo = Math.max(rock + half, pc[i] + half);
+      const hi = Math.min(H - rock - half, pf[i] - half);
+      const want = lo <= hi ? clamp(spine[i] + offAt(i), lo, hi) : clamp(spine[i], rock + half, H - rock - half);
+      L += clamp(want - L, -S, S);
+      const wx = x0 + i;
+      const roughUp = t.roughness * noise(this.seed, wx, 9);
+      const roughDown = t.roughness * noise(this.seed + 51, wx, 11);
+      this.ceil.push(Math.max(1, Math.round(Math.min(pc[i], L - half) - roughUp)));
+      this.floor.push(Math.min(H - 1, Math.round(Math.max(pf[i], L + half) + roughDown)));
+      this.lane.push(L);
+    }
+    this.laneNow = L;
+    this.offset = offAt(len);
+    this.mid = spine[len - 1];
+    this.open = opens[len - 1];
+    this.x = x0 + len;
+
+    // 4. obstacles and coins, now that the real lane is known
+    for (const s of stops) this.place(x0 + s.i, s.entry!, C);
+  }
+
+  /** Lowest and highest value of a column array over a span. */
+  private span(a: number[], from: number, to: number): [number, number] {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let x = Math.max(0, Math.floor(from)); x <= Math.min(a.length - 1, Math.ceil(to)); x++) { lo = Math.min(lo, a[x]); hi = Math.max(hi, a[x]); }
+    return [lo, hi];
+  }
+
+  private place(x: number, entry: PieceEntry, C: number): void {
+    const t = this.t;
+    const H = t.worldHeight;
+    const seed = (this.o.rnd() * 2 ** 32) >>> 0;
+    const layout = this.o.layoutOf(entry.piece);
+    const probe = this.o.make({ piece: entry.piece, entry, gapTop: H / 2 - 20, gapBottom: H / 2 + 20, y: H / 2, seed });
+
+    // A piece that swims toward the player is met earlier than where it appears, so a longer stretch must be safe.
+    const charge = Array.isArray(entry.charge) ? (entry.charge as Range)[1] : typeof entry.charge === 'number' ? entry.charge : 0;
+    const v = this.speedAt(x);
+    const lead = probe.lead ?? 0;
+    const back = charge > 0 ? ((t.view - t.playerX + lead) * charge) / (v + charge) - lead + 12 : 0;
+    const from = x - Math.max(0, back) - 4;
+    const to = x + probe.w + Math.max(0, -back) + 4;
+    const [laneLo, laneHi] = this.span(this.lane, from, to);
+    const [, roof] = this.span(this.ceil, from, to);
+    const [ground] = this.span(this.floor, from, to);
+    if (!Number.isFinite(laneLo)) { this.skipped++; return; }
+
+    let obstacle: T | null = null;
+    if (layout === 'gap') {
+      const gapTop = Math.floor(laneLo - C / 2);
+      const gapBottom = Math.ceil(laneHi + C / 2);
+      if (ground - roof >= gapBottom - gapTop + 12) obstacle = this.o.make({ piece: entry.piece, entry, gapTop, gapBottom, y: (gapTop + gapBottom) / 2, seed });
+    } else {
+      let up = 0;
+      let down = 0;
+      for (let time = 0; time < 8; time += 0.2) {
+        for (const r of probe.rects(time)) { up = Math.max(up, H / 2 - r.y); down = Math.max(down, r.y + r.h - H / 2); }
+      }
+      const clear = LEVELS.fairness.floatClearance;
+      const above = laneLo - C / 2 - clear - down;
+      const below = laneHi + C / 2 + clear + up;
+      // a still piece may sit partly in the rock; one that swims must stay in open water the whole way
+      const slack = charge > 0 ? 0 : 0.6;
+      const options: number[] = [];
+      if (above - up * (1 - slack) >= roof + 1) options.push(above);
+      if (below + down * (1 - slack) <= ground - 1) options.push(below);
+      if (options.length) {
+        const y = options[Math.floor(this.o.rnd() * options.length)];
+        obstacle = this.o.make({ piece: entry.piece, entry, gapTop: 0, gapBottom: 0, y, seed });
+      }
+    }
+    if (!obstacle) { this.skipped++; return; }
+    this.n++;
+    this.spawns.push({ x, piece: entry.piece, obstacle, lane: (laneLo + laneHi) / 2 });
+
+    const coins = this.o.map.coins;
+    if (this.n > (coins.from ?? 0) && this.o.rnd() < coins.chance) {
+      const count = Math.round(this.range(coins.count));
+      const stray = this.range(coins.risk) * 22 * (this.o.rnd() < 0.5 ? -1 : 1);
+      const start = x + obstacle.w + 10;
+      for (let i = 0; i < count; i++) {
+        const cx = Math.round(start + i * coins.step);
+        if (cx >= this.lane.length) break;
+        const arc = count > 1 ? Math.sin((i / (count - 1)) * Math.PI) : 1;
+        this.coins.push({ x: cx, y: clamp(this.lane[cx] + stray * arc, this.ceil[cx] + 5, this.floor[cx] - 5) });
+      }
+    }
+  }
+}
+
+/**
+ * Independent fairness check, used by the tests: is there a path through these columns that never
+ * climbs or sinks faster than `slope` and always has `clear` pixels of open water?
+ * Returns the first column where no such path exists, or -1 when the stretch is passable.
+ */
+export function firstBlockedColumn(ceil: number[], floor: number[], slope: (x: number) => number, clear: (x: number) => number, startY: number): number {
+  let lo = startY;
+  let hi = startY;
+  for (let x = 0; x < ceil.length; x++) {
+    const half = clear(x) / 2;
+    const s = slope(x);
+    lo = Math.max(lo - s, ceil[x] + half);
+    hi = Math.min(hi + s, floor[x] - half);
+    if (lo > hi + 1e-6) return x;
+  }
+  return -1;
+}

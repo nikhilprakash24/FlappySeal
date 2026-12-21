@@ -30,6 +30,452 @@
     }
   },
   "maps": {
+    "cave": {
+      "name": "SEA CAVE",
+      "short": "CAVE",
+      "theme": "reef",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 1.0,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "boulder"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "boulder",
+          "weight": 0.4,
+          "size": [
+            8,
+            14
+          ]
+        },
+        {
+          "piece": "mine",
+          "weight": 0.125,
+          "hazard": true
+        },
+        {
+          "piece": "jellyfish",
+          "weight": 0.2,
+          "bob": [
+            8,
+            12
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
+        },
+        {
+          "piece": "coralRock",
+          "weight": 0.15,
+          "from": 4
+        },
+        {
+          "piece": "pufferfish",
+          "weight": 0.125,
+          "from": 6,
+          "bob": [
+            6,
+            10
+          ],
+          "bobSpeed": [
+            0.8,
+            1.3
+          ],
+          "puff": [
+            3,
+            4
+          ]
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.35,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          150,
+          92
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 4,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 1
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.3,
+            "length": [
+              140,
+              220
+            ],
+            "drift": [
+              0,
+              25
+            ]
+          },
+          {
+            "move": "drift",
+            "weight": 0.2,
+            "length": [
+              160,
+              240
+            ],
+            "drift": [
+              40,
+              80
+            ],
+            "obstacles": 0.6
+          },
+          {
+            "move": "wave",
+            "weight": 0.15,
+            "length": [
+              220,
+              320
+            ],
+            "wave": [
+              14,
+              26
+            ],
+            "wavelength": [
+              110,
+              160
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "squeeze",
+            "weight": 0.12,
+            "fromDistance": 400,
+            "length": [
+              120,
+              170
+            ],
+            "squeeze": [
+              0.7,
+              1
+            ],
+            "obstacles": 0
+          },
+          {
+            "move": "chamber",
+            "weight": 0.13,
+            "length": [
+              200,
+              300
+            ],
+            "open": [
+              1.25,
+              1.5
+            ],
+            "obstacles": 1.4
+          },
+          {
+            "move": "teeth",
+            "weight": 0.1,
+            "fromDistance": 600,
+            "length": [
+              200,
+              280
+            ],
+            "teeth": [
+              0.5,
+              0.85
+            ],
+            "toothGap": [
+              50,
+              70
+            ],
+            "toothWidth": [
+              10,
+              16
+            ],
+            "obstacles": 0
+          }
+        ]
+      }
+    },
+    "trench": {
+      "name": "THE TRENCH",
+      "short": "TRENCH",
+      "theme": "deep",
+      "lives": 3,
+      "mercy": 1.5,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.95,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 54,
+        "min": 40,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "basaltBoulder"
+      },
+      "spacing": {
+        "afterGap": [
+          84,
+          114
+        ],
+        "afterFloat": [
+          64,
+          94
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "basaltBoulder",
+          "weight": 0.375,
+          "size": [
+            8,
+            15
+          ]
+        },
+        {
+          "piece": "rustMine",
+          "weight": 0.125,
+          "hazard": true
+        },
+        {
+          "piece": "glowJelly",
+          "weight": 0.2,
+          "bob": [
+            8,
+            12
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
+        },
+        {
+          "piece": "anglerfish",
+          "weight": 0.15,
+          "from": 3,
+          "bob": [
+            8,
+            12
+          ],
+          "bobSpeed": [
+            1.2,
+            1.7
+          ]
+        },
+        {
+          "piece": "vent",
+          "weight": 0.15,
+          "from": 5
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.4,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.6
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          140,
+          96
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 5,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 1
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.3,
+            "length": [
+              140,
+              220
+            ],
+            "drift": [
+              0,
+              25
+            ]
+          },
+          {
+            "move": "drift",
+            "weight": 0.2,
+            "length": [
+              160,
+              240
+            ],
+            "drift": [
+              40,
+              80
+            ],
+            "obstacles": 0.6
+          },
+          {
+            "move": "wave",
+            "weight": 0.15,
+            "length": [
+              220,
+              320
+            ],
+            "wave": [
+              14,
+              26
+            ],
+            "wavelength": [
+              110,
+              160
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "squeeze",
+            "weight": 0.12,
+            "fromDistance": 400,
+            "length": [
+              120,
+              170
+            ],
+            "squeeze": [
+              0.7,
+              1
+            ],
+            "obstacles": 0
+          },
+          {
+            "move": "chamber",
+            "weight": 0.13,
+            "length": [
+              200,
+              300
+            ],
+            "open": [
+              1.25,
+              1.5
+            ],
+            "obstacles": 1.4
+          },
+          {
+            "move": "teeth",
+            "weight": 0.1,
+            "fromDistance": 600,
+            "length": [
+              200,
+              280
+            ],
+            "teeth": [
+              0.5,
+              0.85
+            ],
+            "toothGap": [
+              50,
+              70
+            ],
+            "toothWidth": [
+              10,
+              16
+            ],
+            "obstacles": 0
+          }
+        ]
+      }
+    },
     "reef": {
       "name": "CORAL REEF",
       "short": "REEF",
@@ -52,15 +498,24 @@
         "piece": "coralRock"
       },
       "spacing": {
-        "afterGap": [58, 70],
-        "afterFloat": [46, 58]
+        "afterGap": [
+          58,
+          70
+        ],
+        "afterFloat": [
+          46,
+          58
+        ]
       },
       "pieces": [
         {
           "piece": "mine",
           "weight": 0.125,
           "hazard": true,
-          "y": [0.15, 0.8]
+          "y": [
+            0.15,
+            0.8
+          ]
         },
         {
           "piece": "coralRock",
@@ -78,23 +533,47 @@
         {
           "piece": "jellyfish",
           "weight": 0.21,
-          "y": [0.2, 0.75],
-          "bob": [10, 16],
-          "bobSpeed": [1.2, 1.8]
+          "y": [
+            0.2,
+            0.75
+          ],
+          "bob": [
+            10,
+            16
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
         }
       ],
       "currents": {
         "chance": 0,
-        "width": [18, 28],
-        "up": [0.1, 0.16],
-        "down": [0.05, 0.09],
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
         "upChance": 0.5
       },
       "coins": {
         "chance": 0,
-        "count": [3, 5],
+        "count": [
+          3,
+          5
+        ],
         "step": 7,
-        "risk": [0, 0.4]
+        "risk": [
+          0,
+          0.4
+        ]
       }
     },
     "deep": {
@@ -119,15 +598,24 @@
         "piece": "vent"
       },
       "spacing": {
-        "afterGap": [64, 78],
-        "afterFloat": [52, 64]
+        "afterGap": [
+          64,
+          78
+        ],
+        "afterFloat": [
+          52,
+          64
+        ]
       },
       "pieces": [
         {
           "piece": "rustMine",
           "weight": 0.125,
           "hazard": true,
-          "y": [0.15, 0.8]
+          "y": [
+            0.15,
+            0.8
+          ]
         },
         {
           "piece": "vent",
@@ -141,31 +629,64 @@
         {
           "piece": "anglerfish",
           "weight": 0.22,
-          "y": [0.2, 0.75],
-          "bob": [9, 15],
-          "bobSpeed": [1.2, 1.7]
+          "y": [
+            0.2,
+            0.75
+          ],
+          "bob": [
+            9,
+            15
+          ],
+          "bobSpeed": [
+            1.2,
+            1.7
+          ]
         },
         {
           "piece": "glowJelly",
           "weight": 0.11,
-          "y": [0.2, 0.75],
-          "bob": [12, 16],
-          "bobSpeed": [1.2, 1.8]
+          "y": [
+            0.2,
+            0.75
+          ],
+          "bob": [
+            12,
+            16
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
         }
       ],
       "currents": {
         "chance": 0.45,
         "from": 2,
-        "width": [18, 28],
-        "up": [0.1, 0.16],
-        "down": [0.05, 0.09],
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
         "upChance": 0.6
       },
       "coins": {
         "chance": 0,
-        "count": [3, 5],
+        "count": [
+          3,
+          5
+        ],
         "step": 7,
-        "risk": [0, 0.4]
+        "risk": [
+          0,
+          0.4
+        ]
       }
     },
     "ice": {
@@ -190,15 +711,24 @@
         "piece": "iceGap"
       },
       "spacing": {
-        "afterGap": [60, 72],
-        "afterFloat": [48, 60]
+        "afterGap": [
+          60,
+          72
+        ],
+        "afterFloat": [
+          48,
+          60
+        ]
       },
       "pieces": [
         {
           "piece": "frostMine",
           "weight": 0.125,
           "hazard": true,
-          "y": [0.2, 0.8]
+          "y": [
+            0.2,
+            0.8
+          ]
         },
         {
           "piece": "iceGap",
@@ -207,40 +737,76 @@
         {
           "piece": "iceKeel",
           "weight": 0.19,
-          "y": [0.3, 0.48],
-          "bob": [8, 14],
-          "bobSpeed": [1.0, 1.5]
+          "y": [
+            0.3,
+            0.48
+          ],
+          "bob": [
+            8,
+            14
+          ],
+          "bobSpeed": [
+            1.0,
+            1.5
+          ]
         },
         {
           "piece": "fallingIcicle",
           "weight": 0.2,
           "hazard": true,
           "from": 3,
-          "trigger": [26, 36],
-          "fallAccel": [0.045, 0.06]
+          "trigger": [
+            26,
+            36
+          ],
+          "fallAccel": [
+            0.045,
+            0.06
+          ]
         },
         {
           "piece": "narwhal",
           "weight": 0.16,
           "hazard": true,
           "from": 4,
-          "y": [0.25, 0.8],
-          "charge": [0.3, 0.5]
+          "y": [
+            0.25,
+            0.8
+          ],
+          "charge": [
+            0.3,
+            0.5
+          ]
         }
       ],
       "currents": {
         "chance": 0.15,
         "from": 5,
-        "width": [16, 24],
-        "up": [0.08, 0.12],
-        "down": [0.05, 0.08],
+        "width": [
+          16,
+          24
+        ],
+        "up": [
+          0.08,
+          0.12
+        ],
+        "down": [
+          0.05,
+          0.08
+        ],
         "upChance": 0.3
       },
       "coins": {
         "chance": 0,
-        "count": [3, 5],
+        "count": [
+          3,
+          5
+        ],
         "step": 7,
-        "risk": [0, 0.4]
+        "risk": [
+          0,
+          0.4
+        ]
       }
     },
     "sea": {
@@ -265,63 +831,132 @@
         "piece": "pufferfish"
       },
       "spacing": {
-        "afterGap": [62, 76],
-        "afterFloat": [50, 62]
+        "afterGap": [
+          62,
+          76
+        ],
+        "afterFloat": [
+          50,
+          62
+        ]
       },
       "pieces": [
         {
           "piece": "mine",
           "weight": 0.125,
           "hazard": true,
-          "y": [0.15, 0.8]
+          "y": [
+            0.15,
+            0.8
+          ]
         },
         {
           "piece": "sardineSchool",
           "weight": 0.3,
-          "cols": [3, 4],
-          "density": [0.7, 0.9],
-          "charge": [0.15, 0.3]
+          "cols": [
+            3,
+            4
+          ],
+          "density": [
+            0.7,
+            0.9
+          ],
+          "charge": [
+            0.15,
+            0.3
+          ]
         },
         {
           "piece": "angelfish",
           "weight": 0.225,
-          "y": [0.2, 0.75],
-          "count": [2, 3],
-          "bob": [10, 16],
-          "bobSpeed": [1.4, 2.0],
-          "charge": [0.1, 0.25]
+          "y": [
+            0.2,
+            0.75
+          ],
+          "count": [
+            2,
+            3
+          ],
+          "bob": [
+            10,
+            16
+          ],
+          "bobSpeed": [
+            1.4,
+            2.0
+          ],
+          "charge": [
+            0.1,
+            0.25
+          ]
         },
         {
           "piece": "pufferfish",
           "weight": 0.175,
-          "y": [0.2, 0.75],
-          "bob": [6, 12],
-          "bobSpeed": [0.8, 1.3],
-          "puff": [3, 4]
+          "y": [
+            0.2,
+            0.75
+          ],
+          "bob": [
+            6,
+            12
+          ],
+          "bobSpeed": [
+            0.8,
+            1.3
+          ],
+          "puff": [
+            3,
+            4
+          ]
         },
         {
           "piece": "barracuda",
           "weight": 0.175,
           "hazard": true,
           "from": 3,
-          "y": [0.15, 0.8],
-          "charge": [0.6, 0.9],
-          "lead": [24, 36]
+          "y": [
+            0.15,
+            0.8
+          ],
+          "charge": [
+            0.6,
+            0.9
+          ],
+          "lead": [
+            24,
+            36
+          ]
         }
       ],
       "currents": {
         "chance": 0.12,
         "from": 4,
-        "width": [16, 24],
-        "up": [0.08, 0.12],
-        "down": [0.05, 0.08],
+        "width": [
+          16,
+          24
+        ],
+        "up": [
+          0.08,
+          0.12
+        ],
+        "down": [
+          0.05,
+          0.08
+        ],
         "upChance": 0.5
       },
       "coins": {
         "chance": 0,
-        "count": [3, 5],
+        "count": [
+          3,
+          5
+        ],
         "step": 7,
-        "risk": [0, 0.4]
+        "risk": [
+          0,
+          0.4
+        ]
       }
     },
     "ruins": {
@@ -346,15 +981,24 @@
         "piece": "ruins"
       },
       "spacing": {
-        "afterGap": [66, 80],
-        "afterFloat": [54, 66]
+        "afterGap": [
+          66,
+          80
+        ],
+        "afterFloat": [
+          54,
+          66
+        ]
       },
       "pieces": [
         {
           "piece": "mine",
           "weight": 0.125,
           "hazard": true,
-          "y": [0.15, 0.8]
+          "y": [
+            0.15,
+            0.8
+          ]
         },
         {
           "piece": "ruins",
@@ -363,40 +1007,85 @@
         {
           "piece": "jellyfish",
           "weight": 0.2,
-          "y": [0.2, 0.75],
-          "bob": [10, 16],
-          "bobSpeed": [1.2, 1.8]
+          "y": [
+            0.2,
+            0.75
+          ],
+          "bob": [
+            10,
+            16
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
         },
         {
           "piece": "pufferfish",
           "weight": 0.15,
-          "y": [0.2, 0.75],
-          "bob": [6, 12],
-          "bobSpeed": [0.8, 1.3],
-          "puff": [3, 4]
+          "y": [
+            0.2,
+            0.75
+          ],
+          "bob": [
+            6,
+            12
+          ],
+          "bobSpeed": [
+            0.8,
+            1.3
+          ],
+          "puff": [
+            3,
+            4
+          ]
         },
         {
           "piece": "sardineSchool",
           "weight": 0.125,
           "from": 4,
-          "cols": [2, 3],
-          "density": [0.6, 0.8],
-          "charge": [0.12, 0.22]
+          "cols": [
+            2,
+            3
+          ],
+          "density": [
+            0.6,
+            0.8
+          ],
+          "charge": [
+            0.12,
+            0.22
+          ]
         }
       ],
       "currents": {
         "chance": 0,
-        "width": [18, 28],
-        "up": [0.1, 0.16],
-        "down": [0.05, 0.09],
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
         "upChance": 0.5
       },
       "coins": {
         "chance": 0.5,
         "from": 1,
-        "count": [3, 5],
+        "count": [
+          3,
+          5
+        ],
         "step": 7,
-        "risk": [0, 0.5]
+        "risk": [
+          0,
+          0.5
+        ]
       }
     }
   }
