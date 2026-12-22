@@ -61,7 +61,9 @@ The `tunnel` block:
 | `minLookAhead` | Speed is capped so the player always sees at least this many seconds of tunnel ahead of the animal's nose. | 1.8 |
 | `moves[]` | The move table, below. | |
 
-A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `dir` (`up`/`down`), `wave`, `wavelength`, `open`, `squeeze`, `teeth`, `toothGap`, `toothWidth`, `obstacles`. Moves are only data: a new move is a new row, no code.
+Beside the `tunnel` block, a map with hatches has `grotto: { id, length }`: which entry of `grottoes` lies below, and how long it is.
+
+A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `dir` (`up`/`down`), `wave`, `wavelength`, `open`, `squeeze`, `teeth`, `toothGap`, `toothWidth`, `obstacles`, `zigzag`, `ledges`, `flow`, `coinLine`, `coinWeave`, `hatch`. Moves are only data: a new move is a new row, no code.
 
 | Move in the cave | What makes it that move |
 | --- | --- |
@@ -72,9 +74,26 @@ A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `di
 | chamber | `open` above 1, more obstacles |
 | teeth | `teeth`, alternating from roof and floor, no obstacles |
 
+| Move in the newer maps | What makes it that move |
+| --- | --- |
+| zigzag | `zigzag` height + `wavelength`: straight up, then straight down |
+| ledges | `drift` taken in `ledges` steps instead of one slope |
+| surge, updraft, undertow | `flow`: a current along the whole stretch, added to gravity. Minus lifts. At most 0.6 of gravity; `levelProblems` reports more. |
+| hatch | `hatch` width. The safe path dips to a cracked floor. Needs a `grotto` on the map. |
+| the grotto's own moves | `coinLine` (pixels between coins laid on the path) and `coinWeave` (how far the line wanders) |
+
+## Hatches and grottoes
+
+A dive that reaches a hatch during its `smash` steps breaks it. The game puts the main tunnel aside,
+builds the grotto from its own seed, and swaps back when `grotto.length` pixels are covered. The score counts
+distance through both. Any other touch of a hatch is a bump and never costs a life. A grotto is an
+ordinary map entry under `grottoes`. It takes its `view`, `worldHeight` and `playerX` from the map it is
+entered from, so one area serves every map.
+
+Portals reuse the same swap: see [BONUSES.md](BONUSES.md).
+
 ## Forgiveness and evidence (added after the first review)
 
-- `fairness.hitInset` (1) shaves pixels off each side of the animal's solid area on tunnel maps.
 - A floating piece is never left with a gap on its far side that is too small to be safe but big enough to tempt: a still piece is pushed into the rock to shut it; a swimming piece is not placed there.
 - Pinches cannot appear before 1,500 px and spikes before 2,400 px (`fromDistance`).
 - Every run is recorded as its seed plus each tap and the step it landed on (`Game.lastRun()`). The game keeps the last 20 in the browser, shows the run number on the game-over screen, and has a "that felt unfair" button that marks the run. Runs played in the sandbox's test panel travel inside a proposal file.
@@ -88,8 +107,8 @@ Not proved: that the real obstacle art matches the stand-ins used in tests (the 
 
 ## Known gaps in this raw version
 
-- No currents, no falling icicles in tunnels.
-- No islands that split the tunnel in two, no zigzag, no steps.
+- No current columns and no falling icicles in tunnels. A `flow` covers a whole stretch instead.
+- No islands that split the tunnel in two.
 - The ramp is a straight line; there is no tension-and-release pacing yet.
 - The simulated player's skill profiles are guesses, not fitted to real play.
 - The Unity fork does not have any of this.

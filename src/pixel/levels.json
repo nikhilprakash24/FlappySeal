@@ -1,8 +1,49 @@
 {
   "fairness": {
     "reach": 0.6,
-    "floatClearance": 8,
-    "hitInset": 1
+    "floatClearance": 8
+  },
+  "feel": {
+    "gravity": 0.11,
+    "impulse": 1.75,
+    "maxV": 2.3,
+    "drag": 0.985,
+    "climbShare": 0.5,
+    "roofBounce": 0.45,
+    "floorBounce": 0.6,
+    "hurtBounce": 0.8,
+    "coinReach": 2,
+    "deathSteps": 50,
+    "cameraEase": 0.12,
+    "warpSteps": 36,
+    "returnMercy": 1.2
+  },
+  "treasure": {
+    "doubloon": {
+      "every": [
+        900,
+        1600
+      ],
+      "points": 5,
+      "risk": [
+        0.3,
+        1
+      ]
+    },
+    "brick": {
+      "every": [
+        450,
+        800
+      ],
+      "row": [
+        1,
+        3
+      ],
+      "points": 1,
+      "popChance": 0.12,
+      "ahead": 70,
+      "bounce": 0.35
+    }
   },
   "difficulties": {
     "easy": {
@@ -252,10 +293,65 @@
               16
             ],
             "obstacles": 0
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
           }
         ],
-        "graze": 2,
         "minLookAhead": 1.8
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "garden",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "aurora",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
       }
     },
     "trench": {
@@ -475,10 +571,1533 @@
               16
             ],
             "obstacles": 0
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
           }
         ],
-        "graze": 2,
         "minLookAhead": 1.8
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "geode",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "pearl",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
+      }
+    },
+    "kelp": {
+      "name": "KELP FOREST",
+      "short": "KELP",
+      "theme": "kelp",
+      "lives": 2,
+      "mercy": 1.5,
+      "scroll": {
+        "start": 0.58,
+        "max": 0.88,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 54,
+        "min": 40,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "mossRock"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "mossRock",
+          "weight": 0.3,
+          "size": [
+            8,
+            13
+          ]
+        },
+        {
+          "piece": "kelpGate",
+          "weight": 0.25,
+          "from": 3
+        },
+        {
+          "piece": "jellyfish",
+          "weight": 0.17,
+          "bob": [
+            8,
+            12
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
+        },
+        {
+          "piece": "angelfish",
+          "weight": 0.155,
+          "from": 5,
+          "count": [
+            2,
+            2
+          ],
+          "bob": [
+            6,
+            10
+          ],
+          "bobSpeed": [
+            1.4,
+            2.0
+          ],
+          "charge": [
+            0.1,
+            0.2
+          ]
+        },
+        {
+          "piece": "mine",
+          "weight": 0.125,
+          "hazard": true
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.35,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          150,
+          96
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 5,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.24,
+            "length": [
+              140,
+              220
+            ],
+            "drift": [
+              0,
+              25
+            ]
+          },
+          {
+            "move": "wave",
+            "weight": 0.28,
+            "length": [
+              240,
+              340
+            ],
+            "wave": [
+              16,
+              28
+            ],
+            "wavelength": [
+              120,
+              170
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "surge",
+            "weight": 0.22,
+            "length": [
+              180,
+              260
+            ],
+            "drift": [
+              30,
+              60
+            ],
+            "flow": [
+              -0.05,
+              -0.02
+            ],
+            "obstacles": 0.6
+          },
+          {
+            "move": "chamber",
+            "weight": 0.13,
+            "length": [
+              200,
+              300
+            ],
+            "open": [
+              1.25,
+              1.5
+            ],
+            "obstacles": 1.4
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
+          }
+        ],
+        "minLookAhead": 1.8
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "pearl",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "ember",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
+      }
+    },
+    "glacier": {
+      "name": "GLACIER RIFT",
+      "short": "RIFT",
+      "theme": "glacier",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 50,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "iceChunk"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "iceChunk",
+          "weight": 0.42,
+          "size": [
+            7,
+            13
+          ]
+        },
+        {
+          "piece": "iceGap",
+          "weight": 0.255,
+          "from": 3
+        },
+        {
+          "piece": "narwhal",
+          "weight": 0.2,
+          "hazard": true,
+          "from": 6,
+          "charge": [
+            0.25,
+            0.4
+          ]
+        },
+        {
+          "piece": "frostMine",
+          "weight": 0.125,
+          "hazard": true
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.35,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          136,
+          88
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.2,
+            "length": [
+              120,
+              190
+            ],
+            "drift": [
+              0,
+              30
+            ]
+          },
+          {
+            "move": "zigzag",
+            "weight": 0.34,
+            "length": [
+              260,
+              380
+            ],
+            "zigzag": [
+              16,
+              28
+            ],
+            "wavelength": [
+              130,
+              180
+            ],
+            "obstacles": 0.45
+          },
+          {
+            "move": "teeth",
+            "weight": 0.16,
+            "length": [
+              200,
+              280
+            ],
+            "fromDistance": 2400,
+            "teeth": [
+              0.5,
+              0.85
+            ],
+            "toothGap": [
+              54,
+              74
+            ],
+            "toothWidth": [
+              8,
+              12
+            ],
+            "obstacles": 0
+          },
+          {
+            "move": "drift",
+            "weight": 0.14,
+            "length": [
+              160,
+              240
+            ],
+            "drift": [
+              40,
+              80
+            ],
+            "obstacles": 0.6
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
+          }
+        ],
+        "minLookAhead": 1.8
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "garden",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "geode",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
+      }
+    },
+    "volcano": {
+      "name": "EMBER VENTS",
+      "short": "EMBER",
+      "theme": "volcano",
+      "lives": 2,
+      "mercy": 1.4,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 39,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "emberRock"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "emberRock",
+          "weight": 0.435,
+          "size": [
+            8,
+            14
+          ]
+        },
+        {
+          "piece": "vent",
+          "weight": 0.2,
+          "from": 3
+        },
+        {
+          "piece": "pufferfish",
+          "weight": 0.24,
+          "from": 2,
+          "bob": [
+            6,
+            10
+          ],
+          "bobSpeed": [
+            0.8,
+            1.3
+          ],
+          "puff": [
+            3,
+            4
+          ]
+        },
+        {
+          "piece": "rustMine",
+          "weight": 0.125,
+          "hazard": true
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.35,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          140,
+          90
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 6,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.2,
+            "length": [
+              140,
+              200
+            ],
+            "drift": [
+              0,
+              25
+            ]
+          },
+          {
+            "move": "ledges",
+            "weight": 0.28,
+            "length": [
+              260,
+              360
+            ],
+            "drift": [
+              60,
+              100
+            ],
+            "ledges": [
+              2,
+              4
+            ],
+            "obstacles": 0.6
+          },
+          {
+            "move": "updraft",
+            "weight": 0.2,
+            "length": [
+              170,
+              240
+            ],
+            "drift": [
+              30,
+              60
+            ],
+            "dir": "up",
+            "flow": [
+              -0.066,
+              -0.04
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "squeeze",
+            "weight": 0.16,
+            "length": [
+              120,
+              170
+            ],
+            "fromDistance": 1500,
+            "squeeze": [
+              0.7,
+              1
+            ],
+            "obstacles": 0
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
+          }
+        ],
+        "minLookAhead": 1.8
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "aurora",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "abyss",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
+      }
+    },
+    "crystal": {
+      "name": "CRYSTAL HOLLOW",
+      "short": "CRYSTAL",
+      "theme": "crystal",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 50,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "crystalShard"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "crystalShard",
+          "weight": 0.4,
+          "size": [
+            7,
+            12
+          ]
+        },
+        {
+          "piece": "crystalGate",
+          "weight": 0.3,
+          "from": 3
+        },
+        {
+          "piece": "glowJelly",
+          "weight": 0.175,
+          "bob": [
+            8,
+            12
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
+        },
+        {
+          "piece": "mine",
+          "weight": 0.125,
+          "hazard": true
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.35,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          142,
+          90
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 2,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.2,
+            "length": [
+              130,
+              190
+            ],
+            "drift": [
+              0,
+              25
+            ]
+          },
+          {
+            "move": "teeth",
+            "weight": 0.26,
+            "length": [
+              220,
+              320
+            ],
+            "teeth": [
+              0.45,
+              0.8
+            ],
+            "toothGap": [
+              54,
+              76
+            ],
+            "toothWidth": [
+              8,
+              14
+            ],
+            "obstacles": 0,
+            "fromDistance": 2400
+          },
+          {
+            "move": "zigzag",
+            "weight": 0.18,
+            "length": [
+              220,
+              300
+            ],
+            "zigzag": [
+              12,
+              22
+            ],
+            "wavelength": [
+              130,
+              170
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "chamber",
+            "weight": 0.2,
+            "length": [
+              220,
+              320
+            ],
+            "open": [
+              1.25,
+              1.45
+            ],
+            "obstacles": 1.5
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
+          }
+        ],
+        "minLookAhead": 1.8
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "garden",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "ember",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
+      }
+    },
+    "wrecks": {
+      "name": "SHIP GRAVEYARD",
+      "short": "WRECKS",
+      "theme": "wrecks",
+      "lives": 3,
+      "mercy": 1.5,
+      "scroll": {
+        "start": 0.58,
+        "max": 0.86,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 54,
+        "min": 41,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "barrel"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "barrel",
+          "weight": 0.34,
+          "bob": [
+            5,
+            9
+          ],
+          "bobSpeed": [
+            0.8,
+            1.3
+          ]
+        },
+        {
+          "piece": "wreck",
+          "weight": 0.2,
+          "from": 3
+        },
+        {
+          "piece": "sardineSchool",
+          "weight": 0.1,
+          "from": 5,
+          "cols": [
+            2,
+            3
+          ],
+          "density": [
+            0.6,
+            0.8
+          ],
+          "charge": [
+            0.1,
+            0.2
+          ]
+        },
+        {
+          "piece": "pufferfish",
+          "weight": 0.11,
+          "bob": [
+            6,
+            10
+          ],
+          "bobSpeed": [
+            0.8,
+            1.3
+          ],
+          "puff": [
+            3,
+            4
+          ]
+        },
+        {
+          "piece": "mine",
+          "weight": 0.25,
+          "hazard": true
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.6,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          150,
+          98
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 6,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.24,
+            "length": [
+              150,
+              230
+            ],
+            "drift": [
+              0,
+              30
+            ]
+          },
+          {
+            "move": "chamber",
+            "weight": 0.32,
+            "length": [
+              260,
+              380
+            ],
+            "open": [
+              1.3,
+              1.55
+            ],
+            "obstacles": 1.5
+          },
+          {
+            "move": "ledges",
+            "weight": 0.16,
+            "length": [
+              220,
+              300
+            ],
+            "drift": [
+              50,
+              90
+            ],
+            "ledges": [
+              2,
+              3
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "squeeze",
+            "weight": 0.12,
+            "length": [
+              120,
+              170
+            ],
+            "fromDistance": 1500,
+            "squeeze": [
+              0.6,
+              0.9
+            ],
+            "obstacles": 0
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
+          }
+        ],
+        "minLookAhead": 1.8
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "pearl",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "abyss",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
+      }
+    },
+    "moon": {
+      "name": "MOON LAGOON",
+      "short": "MOON",
+      "theme": "moon",
+      "lives": 3,
+      "mercy": 1.5,
+      "scroll": {
+        "start": 0.56,
+        "max": 0.86,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 54,
+        "min": 41,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 2,
+        "piece": "urchin"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "urchin",
+          "weight": 0.4,
+          "bob": [
+            3,
+            7
+          ],
+          "bobSpeed": [
+            0.6,
+            1.1
+          ]
+        },
+        {
+          "piece": "glowJelly",
+          "weight": 0.275,
+          "bob": [
+            8,
+            12
+          ],
+          "bobSpeed": [
+            1.2,
+            1.8
+          ]
+        },
+        {
+          "piece": "anglerfish",
+          "weight": 0.2,
+          "from": 3,
+          "bob": [
+            8,
+            12
+          ],
+          "bobSpeed": [
+            1.2,
+            1.7
+          ]
+        },
+        {
+          "piece": "rustMine",
+          "weight": 0.125,
+          "hazard": true
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0.45,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "hurt",
+        "rampDistance": 7000,
+        "open": [
+          148,
+          98
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 4,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.22,
+            "length": [
+              150,
+              230
+            ],
+            "drift": [
+              0,
+              25
+            ]
+          },
+          {
+            "move": "drift",
+            "weight": 0.26,
+            "length": [
+              200,
+              300
+            ],
+            "drift": [
+              50,
+              90
+            ],
+            "obstacles": 0.7
+          },
+          {
+            "move": "undertow",
+            "weight": 0.18,
+            "length": [
+              180,
+              260
+            ],
+            "drift": [
+              20,
+              50
+            ],
+            "flow": [
+              0.02,
+              0.05
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "wave",
+            "weight": 0.18,
+            "length": [
+              240,
+              340
+            ],
+            "wave": [
+              12,
+              22
+            ],
+            "wavelength": [
+              130,
+              190
+            ],
+            "obstacles": 0.6
+          },
+          {
+            "move": "hatch",
+            "weight": 0.16,
+            "length": [
+              230,
+              280
+            ],
+            "fromDistance": 500,
+            "drift": [
+              0,
+              20
+            ],
+            "obstacles": 0,
+            "hatch": [
+              38,
+              46
+            ],
+            "open": [
+              0.9,
+              1.0
+            ]
+          }
+        ],
+        "minLookAhead": 1.8
+      },
+      "grotto": {
+        "id": "pearl",
+        "length": 620
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "geode",
+            "at": [
+              400,
+              650
+            ]
+          },
+          {
+            "area": "aurora",
+            "at": [
+              1300,
+              1700
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              2300,
+              2900
+            ]
+          }
+        ]
       }
     },
     "reef": {
@@ -578,6 +2197,36 @@
         "risk": [
           0,
           0.4
+        ]
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "garden",
+            "at": [
+              350,
+              550
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1200,
+              1600
+            ]
+          },
+          {
+            "area": "abyss",
+            "at": [
+              2200,
+              2800
+            ]
+          }
         ]
       }
     },
@@ -691,6 +2340,36 @@
         "risk": [
           0,
           0.4
+        ]
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "geode",
+            "at": [
+              350,
+              550
+            ]
+          },
+          {
+            "area": "pearl",
+            "at": [
+              1200,
+              1600
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              2200,
+              2800
+            ]
+          }
         ]
       }
     },
@@ -811,6 +2490,36 @@
         "risk": [
           0,
           0.4
+        ]
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "ember",
+            "at": [
+              350,
+              550
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1200,
+              1600
+            ]
+          },
+          {
+            "area": "aurora",
+            "at": [
+              2200,
+              2800
+            ]
+          }
         ]
       }
     },
@@ -962,6 +2671,36 @@
           0,
           0.4
         ]
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "garden",
+            "at": [
+              350,
+              550
+            ]
+          },
+          {
+            "area": "vault",
+            "at": [
+              1200,
+              1600
+            ]
+          },
+          {
+            "area": "geode",
+            "at": [
+              2200,
+              2800
+            ]
+          }
+        ]
       }
     },
     "ruins": {
@@ -1091,6 +2830,1010 @@
           0,
           0.5
         ]
+      },
+      "portals": {
+        "length": 480,
+        "forward": [
+          0,
+          0
+        ],
+        "doors": [
+          {
+            "area": "pearl",
+            "at": [
+              350,
+              550
+            ]
+          },
+          {
+            "area": "abyss",
+            "at": [
+              1200,
+              1600
+            ]
+          },
+          {
+            "area": "ember",
+            "at": [
+              2200,
+              2800
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "grottoes": {
+    "pearl": {
+      "name": "PEARL GROTTO",
+      "short": "PEARL",
+      "theme": "pearl",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 0,
+        "piece": "mossRock"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "mossRock",
+          "weight": 1,
+          "size": [
+            8,
+            12
+          ]
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "bounce",
+        "rampDistance": 7000,
+        "open": [
+          104,
+          104
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.5,
+            "length": [
+              150,
+              200
+            ],
+            "drift": [
+              10,
+              35
+            ],
+            "obstacles": 0,
+            "coinLine": 16,
+            "coinWeave": [
+              4,
+              10
+            ]
+          },
+          {
+            "move": "wave",
+            "weight": 0.5,
+            "length": [
+              190,
+              240
+            ],
+            "wave": [
+              12,
+              20
+            ],
+            "wavelength": [
+              120,
+              160
+            ],
+            "obstacles": 0,
+            "coinLine": 14,
+            "coinWeave": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "treasure": {
+        "doubloon": {
+          "every": [
+            380,
+            600
+          ]
+        },
+        "brick": {
+          "every": [
+            300,
+            450
+          ]
+        }
+      }
+    },
+    "vault": {
+      "name": "SUNKEN VAULT",
+      "short": "VAULT",
+      "theme": "ruins",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.55,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 0,
+        "piece": "boulder"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "boulder",
+          "weight": 1
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "bounce",
+        "rampDistance": 7000,
+        "open": [
+          96,
+          96
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.5,
+            "obstacles": 0,
+            "length": [
+              160,
+              220
+            ],
+            "drift": [
+              0,
+              20
+            ],
+            "coinLine": 40,
+            "coinWeave": [
+              0,
+              4
+            ]
+          },
+          {
+            "move": "ledges",
+            "weight": 0.5,
+            "obstacles": 0,
+            "length": [
+              200,
+              260
+            ],
+            "drift": [
+              30,
+              50
+            ],
+            "ledges": [
+              2,
+              3
+            ],
+            "coinLine": 40,
+            "coinWeave": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "treasure": {
+        "doubloon": {
+          "every": [
+            230,
+            340
+          ],
+          "risk": [
+            0.2,
+            0.8
+          ]
+        },
+        "brick": {
+          "every": [
+            70,
+            120
+          ],
+          "row": [
+            2,
+            4
+          ],
+          "popChance": 0.2
+        }
+      }
+    },
+    "garden": {
+      "name": "KELP GARDEN",
+      "short": "GARDEN",
+      "theme": "kelp",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 0,
+        "piece": "mossRock"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "mossRock",
+          "weight": 1
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "bounce",
+        "rampDistance": 7000,
+        "open": [
+          120,
+          120
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "wave",
+            "weight": 1,
+            "obstacles": 0,
+            "length": [
+              220,
+              280
+            ],
+            "wave": [
+              16,
+              26
+            ],
+            "wavelength": [
+              130,
+              170
+            ],
+            "coinLine": 22,
+            "coinWeave": [
+              0,
+              6
+            ]
+          }
+        ]
+      },
+      "treasure": {
+        "doubloon": {
+          "every": [
+            450,
+            750
+          ]
+        },
+        "brick": {
+          "every": [
+            250,
+            400
+          ]
+        }
+      }
+    },
+    "aurora": {
+      "name": "AURORA POOL",
+      "short": "AURORA",
+      "theme": "glacier",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 0,
+        "piece": "iceChunk"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "iceChunk",
+          "weight": 1
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "bounce",
+        "rampDistance": 7000,
+        "open": [
+          104,
+          104
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "zigzag",
+            "weight": 1,
+            "obstacles": 0,
+            "length": [
+              220,
+              280
+            ],
+            "zigzag": [
+              14,
+              22
+            ],
+            "wavelength": [
+              140,
+              180
+            ],
+            "coinLine": 22,
+            "coinWeave": [
+              0,
+              3
+            ]
+          }
+        ]
+      },
+      "treasure": {
+        "doubloon": {
+          "every": [
+            450,
+            750
+          ]
+        },
+        "brick": {
+          "every": [
+            250,
+            400
+          ]
+        }
+      }
+    },
+    "ember": {
+      "name": "EMBER CHUTE",
+      "short": "EMBER",
+      "theme": "volcano",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 0,
+        "piece": "emberRock"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "emberRock",
+          "weight": 1
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "bounce",
+        "rampDistance": 7000,
+        "open": [
+          104,
+          104
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "updraft",
+            "weight": 0.5,
+            "obstacles": 0,
+            "length": [
+              180,
+              230
+            ],
+            "drift": [
+              30,
+              50
+            ],
+            "dir": "up",
+            "flow": [
+              -0.05,
+              -0.03
+            ],
+            "coinLine": 22,
+            "coinWeave": [
+              0,
+              4
+            ]
+          },
+          {
+            "move": "undertow",
+            "weight": 0.5,
+            "obstacles": 0,
+            "length": [
+              180,
+              230
+            ],
+            "drift": [
+              30,
+              50
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.04
+            ],
+            "coinLine": 22,
+            "coinWeave": [
+              0,
+              4
+            ]
+          }
+        ]
+      },
+      "treasure": {
+        "doubloon": {
+          "every": [
+            450,
+            750
+          ]
+        },
+        "brick": {
+          "every": [
+            250,
+            400
+          ]
+        }
+      }
+    },
+    "geode": {
+      "name": "GEODE",
+      "short": "GEODE",
+      "theme": "crystal",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 0,
+        "piece": "crystalShard"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "crystalShard",
+          "weight": 1
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "bounce",
+        "rampDistance": 7000,
+        "open": [
+          92,
+          92
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "cruise",
+            "weight": 0.6,
+            "obstacles": 0,
+            "length": [
+              150,
+              200
+            ],
+            "drift": [
+              10,
+              30
+            ],
+            "coinLine": 22,
+            "coinWeave": [
+              6,
+              12
+            ]
+          },
+          {
+            "move": "squeeze",
+            "weight": 0.4,
+            "obstacles": 0,
+            "length": [
+              130,
+              170
+            ],
+            "squeeze": [
+              0.4,
+              0.7
+            ],
+            "coinLine": 18,
+            "coinWeave": [
+              0,
+              2
+            ]
+          }
+        ]
+      },
+      "treasure": {
+        "doubloon": {
+          "every": [
+            450,
+            750
+          ]
+        },
+        "brick": {
+          "every": [
+            250,
+            400
+          ]
+        }
+      }
+    },
+    "abyss": {
+      "name": "GLOW ABYSS",
+      "short": "ABYSS",
+      "theme": "moon",
+      "lives": 1,
+      "mercy": 1.2,
+      "scroll": {
+        "start": 0.6,
+        "max": 0.9,
+        "perObstacle": 0
+      },
+      "gap": {
+        "start": 52,
+        "min": 38,
+        "shrinkPerObstacle": 0,
+        "edgeMargin": 10
+      },
+      "openers": {
+        "count": 0,
+        "piece": "urchin"
+      },
+      "spacing": {
+        "afterGap": [
+          80,
+          110
+        ],
+        "afterFloat": [
+          60,
+          90
+        ]
+      },
+      "pieces": [
+        {
+          "piece": "urchin",
+          "weight": 1
+        }
+      ],
+      "currents": {
+        "chance": 0,
+        "width": [
+          18,
+          28
+        ],
+        "up": [
+          0.1,
+          0.16
+        ],
+        "down": [
+          0.05,
+          0.09
+        ],
+        "upChance": 0.5
+      },
+      "coins": {
+        "chance": 0,
+        "from": 1,
+        "count": [
+          3,
+          5
+        ],
+        "step": 7,
+        "risk": [
+          0,
+          0.5
+        ]
+      },
+      "tunnel": {
+        "view": 130,
+        "worldHeight": 240,
+        "playerX": 24,
+        "walls": "bounce",
+        "rampDistance": 7000,
+        "open": [
+          110,
+          110
+        ],
+        "tightest": 1.2,
+        "rockMin": 12,
+        "roughness": 3,
+        "laneSwing": [
+          0.3,
+          0.9
+        ],
+        "score": {
+          "pxPerPoint": 50,
+          "perObstacle": 0
+        },
+        "moves": [
+          {
+            "move": "drift",
+            "weight": 1,
+            "obstacles": 0,
+            "length": [
+              220,
+              280
+            ],
+            "drift": [
+              40,
+              70
+            ],
+            "coinLine": 26,
+            "coinWeave": [
+              4,
+              10
+            ]
+          }
+        ]
+      },
+      "treasure": {
+        "doubloon": {
+          "every": [
+            260,
+            400
+          ]
+        },
+        "brick": {
+          "every": [
+            300,
+            450
+          ]
+        }
       }
     }
   }

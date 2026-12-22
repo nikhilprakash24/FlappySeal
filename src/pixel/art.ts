@@ -3,118 +3,37 @@
  * Everything is drawn in whole game pixels onto a low-resolution canvas.
  */
 
-export type Ctx = CanvasRenderingContext2D;
-export type Rect = { x: number; y: number; w: number; h: number };
-export type ThemeId = 'reef' | 'deep' | 'ice' | 'sea' | 'ruins';
-export type AnimalId = 'seal' | 'otter' | 'sealion';
+import {
+  bobber, column, drawMap, FLOOR_H, hash, INK, makeCanvas, mod, paintRock, R, ridge, staticObstacle, wob,
+  type Ctx, type Obstacle, type Pal, type Rect,
+} from './draw';
 
-export const INK = '#05081a';
-export const FLOOR_H = 8;
+import { animal, type AnimalId } from './animals';
+import { bounds, lean, type HitRect } from './hitbox';
+import {
+  AMETHYST, barrel, crystalGate, EMBER, emberRock, kelpGate, LOOK_SKINS, LOOK_THEMES, MOSS, urchin,
+  type LookId, type TunnelSkin,
+} from './themes';
 
-interface Pal { base: string; light: string; dark: string }
-
-export const hash = (n: number): number => {
-  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
-  x ^= x >>> 13;
-  x = Math.imul(x, 0xc2b2ae35);
-  return (x ^ (x >>> 16)) >>> 0;
-};
-
-const R = (c: Ctx, color: string, x: number, y: number, w = 1, h = 1): void => {
-  c.fillStyle = color;
-  c.fillRect(Math.round(x), Math.round(y), w, h);
-};
-
-const mod = (n: number, m: number): number => ((n % m) + m) % m;
-
-const makeCanvas = (w: number, h: number): [HTMLCanvasElement, Ctx] => {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  return [cv, cv.getContext('2d')!];
-};
-
-/** Smooth-ish wobble along y, used to roughen silhouettes. */
-const wob = (seed: number, y: number, amp = 1): number => {
-  const a = hash(seed + (y >>> 2)) % (amp + 1);
-  const b = hash(seed + (y >>> 2) + 1) % (amp + 1);
-  return a + (b - a) * ((y & 3) / 4);
-};
-
-/** Draws a character map, with an ink outline when asked. */
-function drawMap(c: Ctx, rows: string[], colors: Record<string, string>, x: number, y: number, outline = false): void {
-  if (outline) {
-    rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
-      if (ch !== '.') R(c, INK, x + rx - 1, y + ry - 1, 3, 3);
-    }));
-  }
-  rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
-    if (ch !== '.') R(c, colors[ch], x + rx, y + ry);
-  }));
-}
+export { FLOOR_H, hash, INK, type Ctx, type Obstacle, type Rect } from './draw';
+export type { AnimalId } from './animals';
+export type ThemeId = 'reef' | 'deep' | 'ice' | 'sea' | 'ruins' | LookId;
 
 // ---------------------------------------------------------------------------
 // Animals
 // ---------------------------------------------------------------------------
 
-const ANIMAL_MAPS: Record<AnimalId, { colors: Record<string, string>; rows: string[] }> = {
-  seal: {
-    colors: { b: '#8a94a6', w: '#d9dee8', d: '#5d6677', k: '#111', e: '#fff' },
-    rows: [
-      '................',
-      '.........bbbb...',
-      '........bbbbbb..',
-      'b......bbbekbbb.',
-      'bb...bbbbbbbbbbk',
-      'bbbbbbbbbbbbbbb.',
-      '.bbbbbbbbbbbbb..',
-      '..bbwwwwwwwbb...',
-      '...bwwwwwwbb....',
-      '....bb..bb......',
-    ],
-  },
-  otter: {
-    colors: { b: '#a8744a', w: '#ecd6ad', d: '#6e4a2c', k: '#111', e: '#fff' },
-    rows: [
-      '..........b...',
-      '.........bbbb.',
-      '........bbekww',
-      'd....bbbbbwwwk',
-      'ddbbbbbbbbbww.',
-      '.dbbbbbbbbbb..',
-      '....bwwwwwb...',
-      '....dd...dd...',
-    ],
-  },
-  sealion: {
-    colors: { b: '#7d5638', w: '#c39a68', d: '#4a301f', k: '#111', e: '#fff' },
-    rows: [
-      '..............bbbb..',
-      '.............bbbbbb.',
-      '.............dbekbbb',
-      '.............bbbbwwk',
-      '............bbbbbww.',
-      '...........bbbbbb...',
-      'd.......bbbbbbbbb...',
-      'dd...bbbbbbbbbbbb...',
-      'ddbbbbbbbbbbbbbbb...',
-      '.dbbbbbbbbbbbbbb....',
-      '..bbbwwwwwwwbbb.....',
-      '...bbbwwwwwdddd.....',
-      '....bb.....ddddd....',
-      '............dd......',
-    ],
-  },
-};
-
-export interface AnimalArt { frames: HTMLCanvasElement[]; w: number; h: number; hit: Rect }
+/** `hit` is the box round all the hitboxes; `boxes` are the solid parts themselves. */
+export interface AnimalArt { frames: HTMLCanvasElement[]; w: number; h: number; hit: HitRect; boxes: HitRect[] }
 const animalCache = new Map<AnimalId, AnimalArt>();
+const spriteOf = (id: AnimalId): { colors: Record<string, string>; rows: string[] } => animal(id).sprite ?? animal('seal').sprite!;
 
-/** Two-frame swim cycle: the second frame drops the tail by one pixel. */
+/** Two-frame swim cycle: the second frame drops the tail by one pixel. Pictures and hitboxes come from animals.json. */
 export function animalArt(id: AnimalId): AnimalArt {
+  const boxes = animal(id).hitboxes ?? animal('seal').hitboxes!;
   const cached = animalCache.get(id);
-  if (cached) return cached;
-  const m = ANIMAL_MAPS[id];
+  if (cached) return { ...cached, boxes, hit: bounds(boxes) };
+  const m = spriteOf(id);
   const w = m.rows[0].length;
   const h = m.rows.length;
   const frames = [0, 1].map((f) => {
@@ -124,14 +43,25 @@ export function animalArt(id: AnimalId): AnimalArt {
     }));
     return cv;
   });
-  const art: AnimalArt = { frames, w, h, hit: { x: 2, y: 2, w: w - 4, h: h - 4 } };
+  const art: AnimalArt = { frames, w, h, boxes, hit: bounds(boxes) };
   animalCache.set(id, art);
   return art;
 }
 
+/** Draws an animal leaning nose-down by `tilt`, column by column so every pixel stays whole; `flip` rolls it over. */
+export function drawAnimal(c: Ctx, art: AnimalArt, frame: number, x: number, y: number, tilt = 0, flip = false): void {
+  const img = art.frames[frame];
+  if (!tilt && !flip) { c.drawImage(img, x, y); return; }
+  for (let i = 0; i < art.w; i++) {
+    const dy = y + lean(i + 0.5, art.w, tilt);
+    if (!flip) { c.drawImage(img, i, 0, 1, art.h + 1, x + i, dy, 1, art.h + 1); continue; }
+    for (let j = 0; j < art.h; j++) c.drawImage(img, i, art.h - 1 - j, 1, 1, x + i, dy + j, 1, 1);
+  }
+}
+
 /** An animal as inline SVG, for the menus. */
 export function animalSvg(id: AnimalId, scale: number): string {
-  const m = ANIMAL_MAPS[id];
+  const m = spriteOf(id);
   const w = m.rows[0].length;
   const h = m.rows.length;
   const rects = m.rows.flatMap((row, y) => [...row].map((ch, x) =>
@@ -142,48 +72,6 @@ export function animalSvg(id: AnimalId, scale: number): string {
 // ---------------------------------------------------------------------------
 // Obstacles
 // ---------------------------------------------------------------------------
-
-export interface Obstacle {
-  x: number;
-  w: number;
-  passed: boolean;
-  /** Solid areas, x relative to the obstacle. */
-  rects(t: number): Rect[];
-  draw(c: Ctx, sx: number, t: number): void;
-  /** Light that still shows in the dark of the deep map. */
-  glow?(c: Ctx, sx: number, t: number): void;
-  /** Per-step behaviour for pieces that act on their own (falling, charging). */
-  update?(self: Obstacle, playerX: number): void;
-  /** Extra distance beyond the screen edge to start from, for fast pieces that need a warning. */
-  lead?: number;
-}
-
-/** A column with a shaped silhouette: outline, lit left edge, shaded right edge, and matching hit areas. */
-function column(c: Ctx, cx: number, y0: number, y1: number, hw: (y: number) => number, p: Pal, rects: Rect[]): void {
-  const width = (y: number): number => Math.max(1, Math.round(hw(y)));
-  for (let y = y0; y <= y1; y++) {
-    const w = width(y);
-    R(c, INK, cx - w - 1, y, w * 2 + 2, 1);
-    R(c, p.base, cx - w, y, w * 2, 1);
-    R(c, p.light, cx - w, y, Math.max(1, Math.round(w * 0.45)), 1);
-    const sh = Math.max(1, Math.round(w * 0.4));
-    R(c, p.dark, cx + w - sh, y, sh, 1);
-  }
-  R(c, INK, cx - width(y0), y0 - 1, width(y0) * 2, 1);
-  R(c, INK, cx - width(y1), y1 + 1, width(y1) * 2, 1);
-  for (let y = y0; y <= y1; y += 3) {
-    let w = 99;
-    for (let i = y; i <= Math.min(y1, y + 2); i++) w = Math.min(w, width(i));
-    rects.push({ x: cx - w, y, w: w * 2, h: Math.min(3, y1 - y + 1) });
-  }
-}
-
-function staticObstacle(w: number, H: number, paint: (c: Ctx, rects: Rect[]) => void): Obstacle {
-  const [cv, c] = makeCanvas(w, H);
-  const rects: Rect[] = [];
-  paint(c, rects);
-  return { x: 0, w, passed: false, rects: () => rects, draw: (ctx, sx) => ctx.drawImage(cv, Math.round(sx), 0) };
-}
 
 const CORALS: Pal[] = [
   { base: '#e76e55', light: '#f7a593', dark: '#b84a36' },
@@ -230,26 +118,6 @@ function paintCoral(c: Ctx, cx: number, top: number, floor: number, seed: number
   // pebbles at the base
   R(c, INK, cx - 10, floor - 3, 5, 3); R(c, '#7f8fb5', cx - 9, floor - 2, 3, 2);
   R(c, INK, cx + 7, floor - 2, 4, 2); R(c, '#5f6f95', cx + 8, floor - 1, 2, 1);
-}
-
-/** Layered rock hanging from above, with barnacles and trailing weed. */
-function paintRock(c: Ctx, cx: number, bottom: number, seed: number, rects: Rect[], p: Pal, weed: [string, string] | null): void {
-  const hw = (y: number): number => 9 - 7 * (y / bottom) ** 2 + wob(seed, y);
-  column(c, cx, 0, bottom - 1, hw, p, rects);
-  for (let y = 4; y < bottom - 3; y += 6) {
-    const w = Math.round(hw(y));
-    R(c, p.dark, cx - w + 1, y, Math.max(1, w * 2 - 3), 1);
-    if (hash(seed + y) % 2) R(c, p.light, cx - w + 2 + (hash(seed + y * 7) % Math.max(1, w)), y + 2, 2, 1);
-  }
-  R(c, INK, cx - 1, bottom, 2, 1);
-  if (!weed) return;
-  for (let i = 0; i < 4; i++) {
-    const y = 3 + (hash(seed + i * 17) % Math.max(4, bottom - 14));
-    const side = i % 2 ? 1 : -1;
-    const x = cx + side * (Math.round(hw(y)) - 1);
-    const len = 4 + (hash(seed + i) % 5);
-    for (let j = 0; j < len; j++) R(c, j % 2 ? weed[1] : weed[0], x + (j % 4 === 3 ? side : 0), y + j + 1);
-  }
 }
 
 function reefGap(H: number, gapTop: number, gapBottom: number, seed: number): Obstacle {
@@ -317,20 +185,6 @@ function wreckGap(H: number, gapTop: number, gapBottom: number, seed: number): O
     for (let x = -9; x <= 9; x += 6) R(c, '#c3cde6', cx + x, floor - 2);
     rects.push({ x: cx - 11, y: floor - 4, w: 23, h: 4 });
   });
-}
-
-/** A mover that bobs up and down; `paint` draws it with its top-left at (sx, y). */
-function bobber(w: number, h: number, hit: Rect, baseY: number, amp: number, speed: number, seed: number,
-  paint: (c: Ctx, sx: number, y: number, t: number) => void,
-  glow?: (c: Ctx, sx: number, y: number, t: number) => void): Obstacle {
-  const phase = (seed % 628) / 100;
-  const yAt = (t: number): number => Math.round(baseY - h / 2 + amp * Math.sin(t * speed + phase));
-  return {
-    x: 0, w, passed: false,
-    rects: (t) => [{ x: hit.x, y: yAt(t) + hit.y, w: hit.w, h: hit.h }],
-    draw: (c, sx, t) => paint(c, Math.round(sx), yAt(t), t),
-    glow: glow ? (c, sx, t) => glow(c, Math.round(sx), yAt(t), t) : undefined,
-  };
 }
 
 function jellyfish(baseY: number, seed: number, glowing: boolean, amp: number, speed: number): Obstacle {
@@ -871,6 +725,13 @@ export const PIECES: Record<string, { layout: 'gap' | 'float'; build(k: PieceCtx
   sardineSchool: { layout: 'gap', build: (k) => sardineSchool(k.H, k.ceiling, k.gapTop, k.gapBottom, k.seed, k.num('cols', 3, 4), k.num('density', 0.7, 0.9), k.num('charge', 0.15, 0.3)) },
   barracuda: { layout: 'float', build: (k) => barracuda(k.y, k.W, k.num('charge', 0.6, 0.9), k.num('lead', 24, 36)) },
   pufferfish: { layout: 'float', build: (k) => pufferfish(k.y, k.seed, k.num('bob', 6, 12), k.num('bobSpeed', 0.8, 1.3), k.num('puff', 3, 4)) },
+  mossRock: { layout: 'float', build: (k) => boulder(k.y, k.seed, k.num('size', 8, 14), MOSS) },
+  crystalShard: { layout: 'float', build: (k) => boulder(k.y, k.seed, k.num('size', 7, 13), AMETHYST) },
+  emberRock: { layout: 'float', build: (k) => { const size = k.num('size', 8, 14); return emberRock(boulder(k.y, k.seed, size, EMBER), Math.round(k.y), size, k.seed); } },
+  kelpGate: { layout: 'gap', build: (k) => kelpGate(k.H, k.gapTop, k.gapBottom, k.seed) },
+  crystalGate: { layout: 'gap', build: (k) => crystalGate(k.H, k.gapTop, k.gapBottom, k.seed) },
+  barrel: { layout: 'float', build: (k) => barrel(k.y, k.seed, k.num('bob', 5, 9), k.num('bobSpeed', 0.8, 1.3)) },
+  urchin: { layout: 'float', build: (k) => urchin(k.y, k.seed, k.num('bob', 3, 7), k.num('bobSpeed', 0.6, 1.1)) },
   angelfish: { layout: 'float', build: (k) => angelfish(k.y, k.seed, k.num('count', 2, 3), k.num('bob', 10, 16), k.num('bobSpeed', 1.4, 2), k.num('charge', 0.1, 0.25)) },
 };
 
@@ -901,14 +762,6 @@ export function drawCurrent(c: Ctx, sx: number, w: number, H: number, force: num
 // ---------------------------------------------------------------------------
 // Backgrounds
 // ---------------------------------------------------------------------------
-
-const ridge = (c: Ctx, W: number, floor: number, color: string, base: number, amp: number, seed: number, step: number, offset: number): void => {
-  const start = Math.floor(offset);
-  for (let x = 0; x < W; x++) {
-    const h = base + (hash(seed + Math.floor((x + start) / step)) % amp);
-    R(c, color, x, floor - h, 1, h);
-  }
-};
 
 function reefBackground(c: Ctx, W: number, H: number, scroll: number, t: number): void {
   const floor = H - FLOOR_H;
@@ -1132,20 +985,22 @@ export const THEMES: Record<ThemeId, {
   ice: { dark: false, ceiling: 5, background: iceBackground },
   sea: { dark: false, ceiling: 0, background: seaBackground },
   ruins: { dark: false, ceiling: 0, background: ruinsBackground },
+  ...LOOK_THEMES,
 };
 
-export interface TunnelSkin { base: string; light: string; dark: string; deep: string; dim: string }
 export const TUNNEL_SKINS: Record<ThemeId, TunnelSkin> = {
   reef: { base: '#42578a', light: '#6c83bb', dark: '#283a66', deep: '#1b2748', dim: 'rgba(5,8,26,.38)' },
   deep: { base: '#232a4a', light: '#3a4674', dark: '#11152a', deep: '#0a0d1c', dim: 'rgba(1,2,10,.3)' },
   ice: { base: '#a8dcf0', light: '#eefcff', dark: '#5fa8cf', deep: '#7fbfe2', dim: 'rgba(20,60,100,.25)' },
   sea: { base: '#2f6f8f', light: '#58a3c0', dark: '#1d4a66', deep: '#153a52', dim: 'rgba(5,20,40,.3)' },
   ruins: { base: '#7c8a80', light: '#b4c2b4', dark: '#55645d', deep: '#3f4d47', dim: 'rgba(5,20,20,.32)' },
+  ...LOOK_SKINS,
 };
 
 /** The rock above and below the tunnel, for the columns on screen. `scroll` is the world x of the left edge. */
 export function drawTunnel(c: Ctx, W: number, y0: number, y1: number, scroll: number, ceil: number[], floor: number[], skin: TunnelSkin): void {
   const s0 = Math.floor(scroll);
+  const [w0, w1] = skin.weed ?? ['#1c7448', '#35b06e'];
   for (let x = 0; x < W; x++) {
     const wx = x + s0;
     const cy = ceil[wx];
@@ -1160,7 +1015,7 @@ export function drawTunnel(c: Ctx, W: number, y0: number, y1: number, scroll: nu
       R(c, skin.dark, x, cy - 3, 1, 2);
       if (h % 6 === 0) R(c, skin.light, x, cy - 5 - ((h >>> 4) % 3));
       R(c, INK, x, Math.min(cy, pcy) - 1, 1, Math.abs(cy - pcy) + 1);
-      if (h % 23 === 0) for (let j = 0; j < 2 + ((h >>> 6) % 4); j++) R(c, j % 2 ? '#35b06e' : '#1c7448', x, cy + j);
+      if (h % 23 === 0) for (let j = 0; j < 2 + ((h >>> 6) % 4); j++) R(c, j % 2 ? w1 : w0, x, cy + j);
     }
     if (fy < y1) {
       R(c, skin.base, x, fy, 1, y1 - fy);
@@ -1168,7 +1023,7 @@ export function drawTunnel(c: Ctx, W: number, y0: number, y1: number, scroll: nu
       R(c, skin.light, x, fy + 1, 1, 1 + ((h >>> 3) % 2));
       if (h % 5 === 0) R(c, skin.dark, x, fy + 4 + ((h >>> 5) % 3));
       R(c, INK, x, Math.min(fy, pfy), 1, Math.abs(fy - pfy) + 1);
-      if (h % 19 === 0) for (let j = 0; j < 2 + ((h >>> 7) % 4); j++) R(c, j % 2 ? '#35b06e' : '#1c7448', x, fy - 1 - j);
+      if (h % 19 === 0) for (let j = 0; j < 2 + ((h >>> 7) % 4); j++) R(c, j % 2 ? w1 : w0, x, fy - 1 - j);
     }
   }
 }

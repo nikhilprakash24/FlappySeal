@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { mulberry32 } from '../game';
+import './headless';
+import { PIECES } from '../art';
+import { playableIds } from '../animals';
+import { makeTunnel, mulberry32 } from '../game';
 import { difficultyIds, LEVELS, mapIds } from '../levels';
 import { firstBlockedColumn, TunnelGen, type Solid } from '../tunnel';
 
@@ -8,9 +11,8 @@ const stub = (mapId: string, diffId: string, seed: number, climb = 0.875, hitH =
   const map = LEVELS.maps[mapId];
   return new TunnelGen({
     map, diff: LEVELS.difficulties[diffId], rnd: mulberry32(seed), hitH, climb,
-    layoutOf: (p) => (['coralRock', 'tubeCoral', 'wreck', 'vent', 'ribs', 'iceGap', 'ruins', 'sardineSchool'].includes(p) ? 'gap' : 'float'),
-    make: (ask) => ask.gapBottom > ask.gapTop && ask.gapTop > 0 && ask.piece !== 'x'
-      && ['coralRock', 'vent'].includes(ask.piece)
+    layoutOf: (p) => PIECES[p].layout,
+    make: (ask) => PIECES[ask.piece].layout === 'gap'
       ? { w: 34, y: ask.y, gap: [ask.gapTop, ask.gapBottom], rects: () => [{ x: 8, y: 0, w: 18, h: ask.gapTop }, { x: 8, y: ask.gapBottom, w: 18, h: 400 }] }
       : { w: 20, y: ask.y, rects: (t) => [{ x: 2, y: ask.y - 8 + Math.sin(t * 1.5) * 10, w: 16, h: 16 }] },
   });
@@ -64,6 +66,44 @@ describe('tunnel generator', () => {
     expect(placed).toBeGreaterThan(1000);
     expect(skipped / (placed + skipped)).toBeLessThan(0.25);
   }, 60000);
+
+  it('keeps the real obstacles out of the corridor too, for every playable animal', () => {
+    const bad = new Set<string>();
+    let checked = 0;
+    for (const id of tunnelMaps) for (const animal of playableIds()) for (let seed = 1; seed <= 6; seed++) {
+      const g = makeTunnel(LEVELS.maps[id], LEVELS.difficulties.normal, animal, seed);
+      g.ensure(7000);
+      for (const s of g.spawns) {
+        if (s.piece === 'fallingIcicle' || s.obstacle.update) continue;      // these leave where they were placed; play covers them
+        checked++;
+        for (let t = 0; t < 8; t += 0.4) for (const r of s.obstacle.rects(t)) {
+          for (let x = Math.floor(s.x + r.x); x < s.x + r.x + r.w; x++) {
+            const half = g.corridorAt(x) / 2;
+            if (!(r.y + r.h <= g.lane[x] - half + 1 || r.y >= g.lane[x] + half - 1)) bad.add(`${id} ${animal} ${s.piece}`);
+          }
+        }
+      }
+    }
+    expect([...bad]).toEqual([]);
+    expect(checked).toBeGreaterThan(5000);
+  }, 60000);
+
+  it('sets every hatch in level floor, wide enough to hit, with the safe path close above it', () => {
+    let hatches = 0;
+    for (const id of tunnelMaps.filter((m) => LEVELS.maps[m].grotto)) for (let seed = 1; seed <= 30; seed++) {
+      const g = stub(id, 'normal', seed);
+      g.ensure(9000);
+      for (const h of g.hatches) {
+        hatches++;
+        for (let x = h.x; x < h.x + h.w; x++) {
+          expect(g.floor[x]).toBe(g.floor[h.x]);
+          expect(g.floor[x] - g.lane[x], `${id} seed ${seed} at ${x}`).toBeLessThan(g.corridorAt(x) / 2 + 26);
+        }
+        expect(g.spawns.some((s) => s.x + 40 > h.x && s.x < h.x + h.w)).toBe(false);
+      }
+    }
+    expect(hatches).toBeGreaterThan(200);
+  });
 
   it('is repeatable from its seed', () => {
     const a = stub(tunnelMaps[0], 'normal', 42); a.ensure(4000);

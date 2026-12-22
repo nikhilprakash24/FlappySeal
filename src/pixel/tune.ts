@@ -7,14 +7,15 @@ import './tune.css';
 import { PIECES, THEMES, type AnimalId } from './art';
 import { Game, Generator, animalPhysics, botStep, makeTunnel, mulberry32, renderRunStrip, renderTunnelStrip } from './game';
 import { animalArt } from './art';
+import { ROSTER, animal, animalProblems, clearAnimalOverride, playableIds, replaceRoster, saveAnimalOverride, usingAnimalOverride } from './animals';
+import { diveSvg } from './dive';
 import {
-  LEVELS, clearOverride, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
+  LEVELS, SHIPPED_LEVELS, clearOverride, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
   type Range,
 } from './levels';
 
 type Bag = Record<string, unknown>;
-const ANIMALS: AnimalId[] = ['seal', 'otter', 'sealion'];
-const ANIMAL_NAMES: Record<AnimalId, string> = { seal: 'Seal', otter: 'Otter', sealion: 'Sea lion' };
+const nameOf = (id: AnimalId): string => { const n = animal(id).name; return n[0] + n.slice(1).toLowerCase(); };
 const PREVIEW_H = 150;
 /** Simulated players: how often they miss a chance to act, and how far their aim wanders (pixels). */
 const SKILLS = { novice: { miss: 0.78, err: 22 }, average: { miss: 0.62, err: 15 }, expert: { miss: 0.35, err: 8 }, perfect: { miss: 0, err: 0 } };
@@ -25,6 +26,7 @@ const view = {
   animal: 'seal' as AnimalId,
   seed: 7,
   skill: 'average' as keyof typeof SKILLS,
+  boxes: false,
 };
 const tunnelOf = (): import('./levels').TunnelConfig | undefined => LEVELS.maps[view.map]?.tunnel;
 
@@ -114,6 +116,8 @@ const PIECE_NAMES: Record<string, string> = {
   iceGap: 'Ice gap', rustMine: 'Rusty sea mine', frostMine: 'Frosted sea mine', ruins: 'Ruined column gap',
   boulder: 'Floating boulder', basaltBoulder: 'Floating basalt boulder', iceChunk: 'Floating ice chunk',
   cruise: 'Cruise: gentle wander', drift: 'Drift: long climb or descent', wave: 'Wave: rolling up and down', squeeze: 'Squeeze: pinch to the tightest', chamber: 'Chamber: wide room full of things', teeth: 'Teeth: spikes from roof and floor',
+  mossRock: 'Mossy rock', kelpGate: 'Kelp gate gap', crystalShard: 'Floating crystal', crystalGate: 'Crystal gap', emberRock: 'Ember rock', barrel: 'Drifting barrel', urchin: 'Sea urchin',
+  zigzag: 'Zigzag: straight up, straight down', ledges: 'Ledges: the tunnel steps up or down', surge: 'Surge: a current along the stretch', updraft: 'Updraft: a rising current', undertow: 'Undertow: a sinking current', hatch: 'Hatch: a cracked floor a dive breaks open',
   mine: 'Sea mine', jellyfish: 'Jellyfish', glowJelly: 'Glowing jellyfish',
   anglerfish: 'Anglerfish', iceKeel: 'Drifting ice keel', fallingIcicle: 'Falling icicle', narwhal: 'Narwhal',
   sardineSchool: 'Sardine school', barracuda: 'Barracuda', pufferfish: 'Pufferfish', angelfish: 'Angelfish group',
@@ -125,6 +129,7 @@ const PARAM_NAMES: Record<string, string> = {
   length: 'Length (px)', drift: 'Middle moves up/down by (px)', wave: 'Wave height (px)', wavelength: 'Wave length (px)',
   open: 'Opening multiplier', squeeze: 'Pinch (0 none, 1 tightest)', teeth: 'Spike reach (0-1 of free space)', toothGap: 'Distance between spikes (px)',
   toothWidth: 'Spike half-width (px)', obstacles: 'Obstacle density multiplier', fromDistance: 'First appears after (px travelled)',
+  zigzag: 'Zigzag height (px)', ledges: 'Number of ledges', flow: 'Current (minus lifts, plus sinks)', coinLine: 'Pixels between coins on the path', coinWeave: 'Coin line weaves by (px)', hatch: 'Hatch width (px)',
 };
 
 function pieceCard(entry: Bag): HTMLElement {
@@ -160,11 +165,12 @@ function pieceCard(entry: Bag): HTMLElement {
     if (['piece', 'move', 'dir', 'weight', 'hazard', 'from'].includes(key)) continue;
     const v = entry[key];
     const label = PARAM_NAMES[key] ?? key;
+    const low = key === 'flow' ? -1 : 0;
     if (Array.isArray(v) && v.length === 2) {
       const r = v as Range;
       field(label,
-        numInput(r[0], 0, 2000, 0.01, `${id} ${label}, lowest`, (x) => { r[0] = x; }), 'to',
-        numInput(r[1], 0, 2000, 0.01, `${id} ${label}, highest`, (x) => { r[1] = x; }));
+        numInput(r[0], low, 2000, 0.01, `${id} ${label}, lowest`, (x) => { r[0] = x; }), 'to',
+        numInput(r[1], low, 2000, 0.01, `${id} ${label}, highest`, (x) => { r[1] = x; }));
     } else if (typeof v === 'number') {
       field(label, numInput(v, 0, 20000, 0.01, `${id} ${label}`, (x) => { entry[key] = x; }));
     }
@@ -196,7 +202,7 @@ function buildControls(): void {
   bar.replaceChildren(
     seg('Level', mapIds(), (m) => LEVELS.maps[m].name, () => view.map, (m) => { view.map = m; }),
     seg('Difficulty', difficultyIds(), (d) => LEVELS.difficulties[d].name, () => view.diff, (d) => { view.diff = d; }),
-    seg('Animal', ANIMALS, (a) => ANIMAL_NAMES[a], () => view.animal, (a) => { view.animal = a; }),
+    seg('Animal', playableIds(), nameOf, () => view.animal, (a) => { view.animal = a; }),
   );
   const seedField = el('div', 'field');
   seedField.append(el('h3', '', 'Run seed'));
@@ -219,7 +225,6 @@ function buildControls(): void {
   const fair = card('Fairness', 'applies to every level');
   fair.append(
     knob('Reach', 'How far the safe path may move between two obstacles, as a share of what the animal can actually climb in that time. Lower is kinder; above 1 can demand the impossible.', f, 'reach', 0.2, 1.2, 0.05),
-    knob('Hit area inset (px, tunnel maps)', 'Pixels shaved off each side of the animal\'s solid area, so a near miss stays a miss.', f, 'hitInset', 0, 2, 1),
     knob('Clearance around floating things (px)', 'Extra room kept between the safe path and a mine, jellyfish or fish placed beside it.', f, 'floatClearance', 0, 20, 1),
   );
 
@@ -274,8 +279,9 @@ function buildControls(): void {
     knob('Currents', 'Multiplies the chance of currents.', d, 'currents', 0, 2.5, 0.05),
   );
 
+  const shared = [treasureCard(), portalCard(), ...animalCards(), feelCard(), levellingCard()];
   const tn = tunnelOf() as unknown as Record<string, Bag> | undefined;
-  if (!tn) { left.replaceChildren(fair, forgive, pace, mix, cur, coins, diff); return; }
+  if (!tn) { left.replaceChildren(fair, forgive, pace, mix, cur, coins, diff, ...shared); return; }
   const tb = tn as unknown as Bag;
   const view2 = card('View', `${mapName} · how far the camera is pulled back`);
   view2.append(
@@ -294,7 +300,6 @@ function buildControls(): void {
     knob('Speed at start', 'Pixels the tunnel scrolls per step at the start.', m.scroll, 'start', 0.3, 1.4, 0.01),
     knob('Speed at end of ramp', 'Faster travel also flattens the route, because the safe path may only be as steep as the animal can follow.', m.scroll, 'max', 0.3, 1.8, 0.01),
     rangeKnob('Path swing at obstacles (0-1)', 'How far toward a wall the safe path moves to get round an obstacle, as a share of the free space. Higher means bigger dodges.', tb, 'laneSwing', 0, 1, 0.05),
-    knob('Rock graze (px)', 'Brushing rock no deeper than this only slides the animal along. Deeper contact counts as a hit.', tb, 'graze', 0, 6, 1),
     knob('Rock roughness (px)', 'Random bumps on the rock. They only ever cut away from the path, so they never make it harder.', tb, 'roughness', 0, 12, 1),
     knob('Least rock at top and bottom (px)', 'Keeps a strip of rock visible at the edges of the world.', tb, 'rockMin', 4, 40, 1),
     rangeKnob('Distance after a wall piece (px)', 'Room before the next obstacle after a wall with an opening. Each move scales this by its density.', m.spacing, 'afterGap', 30, 240, 1),
@@ -318,7 +323,160 @@ function buildControls(): void {
   );
   const moves = card('Tunnel moves', `${mapName} · each stretch of tunnel is one move, drawn by weight`);
   for (const mv of LEVELS.maps[view.map].tunnel!.moves) moves.append(pieceCard(mv as unknown as Bag));
-  left.replaceChildren(view2, shape, moves, mix, coins, forgive, score, fair, diff);
+  left.replaceChildren(view2, shape, moves, ...grottoCard(), mix, coins, forgive, score, fair, diff, ...shared);
+}
+
+function treasureCard(): HTMLElement {
+  const t = LEVELS.treasure as unknown as Record<string, Bag>;
+  const c = card('Doubloons and bricks', 'shared by every map; an area may carry its own numbers');
+  c.append(
+    rangeKnob('Distance between doubloons (px)', '0 to 0 turns them off.', t.doubloon, 'every', 0, 6000, 10),
+    knob('Points per doubloon', 'Added to the score.', t.doubloon, 'points', 0, 50, 1),
+    rangeKnob('Off the path (0-1)', '0 sits on the safe path, 1 at the edge of the clear corridor.', t.doubloon, 'risk', 0, 1, 0.05),
+    rangeKnob('Distance between brick rows (px)', '0 to 0 turns them off.', t.brick, 'every', 0, 6000, 10),
+    rangeKnob('Bricks in a row', '', t.brick, 'row', 1, 6, 1),
+    knob('Points per brick', 'Every brick pays this once, whether or not something pops out.', t.brick, 'points', 0, 20, 1),
+    knob('Chance a doubloon pops out', '0 never, 1 always.', t.brick, 'popChance', 0, 1, 0.01),
+    knob('How far in front it lands (px)', '', t.brick, 'ahead', 20, 120, 1),
+    knob('Knock-back', 'Share of a push the animal gets from a bump.', t.brick, 'bounce', 0, 1, 0.05));
+  return c;
+}
+
+function portalCard(): HTMLElement {
+  const m = LEVELS.maps[view.map];
+  const c = card('Portals', `${m.name} · each door is met once per run, in this order`);
+  if (!m.portals) { c.append(el('p', 'note', 'This map has none.')); return c; }
+  m.portals.doors.forEach((d, i) => {
+    const box = el('div', 'knob');
+    const pick = el('select');
+    for (const id of Object.keys(LEVELS.grottoes)) { const o = el('option', '', LEVELS.grottoes[id].name); o.value = id; pick.append(o); }
+    pick.value = d.area;
+    pick.setAttribute('aria-label', `Portal ${i + 1} leads to`);
+    pick.addEventListener('change', () => { d.area = pick.value; changed(); });
+    box.append(el('label', '', `Portal ${i + 1} leads to`), pick);
+    c.append(box, rangeKnob(`Portal ${i + 1} appears at (px)`, 'Distance into the run.', d as unknown as Bag, 'at', 0, 30000, 50));
+  });
+  c.append(knob('Time in the area (px)', 'Distance swum there before coming back.', m.portals as unknown as Bag, 'length', 200, 2000, 10));
+  if (m.tunnel) c.append(rangeKnob('Comes out further on (px)', '0 to 0 comes back to where it went in.', m.portals as unknown as Bag, 'forward', 0, 3000, 10));
+  return c;
+}
+
+/** The bonus passage under this map's hatches. */
+function grottoCard(): HTMLElement[] {
+  const g = LEVELS.maps[view.map].grotto;
+  if (!g) return [];
+  const c = card(`Grotto: ${LEVELS.grottoes[g.id].name}`, 'where a broken hatch leads; its moves are shared by every map that uses it');
+  c.append(knob('Length (px)', 'How long the bonus passage runs before it rejoins the tunnel. Distance in it counts toward the score.', g as unknown as Bag, 'length', 200, 2000, 10));
+  for (const mv of LEVELS.grottoes[g.id].tunnel!.moves) c.append(pieceCard(mv as unknown as Bag));
+  return [c];
+}
+
+/** How the chosen animal swims, dives and where it is solid. */
+function animalCards(): HTMLElement[] {
+  const a = animal(view.animal);
+  const name = nameOf(view.animal);
+
+  const swim = card(`Swimming: ${name}`, `type "${a.handling}"`);
+  const pickBox = el('div', 'knob');
+  const pick = el('select');
+  for (const id of Object.keys(ROSTER.handling)) { const o = el('option', '', id); o.value = id; pick.append(o); }
+  pick.value = a.handling;
+  pick.setAttribute('aria-label', 'Swimming type');
+  pick.addEventListener('change', () => { a.handling = pick.value; buildControls(); changed(); restartPlay(); });
+  const users = Object.keys(ROSTER.animals).filter((id) => ROSTER.animals[id].handling === a.handling).map(nameOf).join(', ');
+  pickBox.append(el('label', '', 'Swimming type'), pick, el('div', 'hint', `Animals share a few types instead of having one set of physics each. The numbers below change every animal of this type: ${users}.`));
+  const h = ROSTER.handling[a.handling] as unknown as Bag;
+  swim.append(pickBox,
+    knob('Gravity', 'Multiplies the shared gravity. Higher sinks faster.', h, 'gravity', 0.4, 1.8, 0.05),
+    knob('Swim-up strength', 'Multiplies the shared push. It also sets how steep the tunnel may be for this animal.', h, 'up', 0.4, 1.8, 0.05),
+    knob('Plain push down', 'Used by the harbor seal, and by any animal while its dive recharges.', h, 'down', 0.4, 1.8, 0.05),
+    knob('Top speed', 'Multiplies the shared limit on falling and rising.', h, 'maxV', 0.4, 1.8, 0.05));
+
+  const d = a.dive;
+  const bag = d as unknown as Bag;
+  const dive = card(`Dive: ${d.name}`, d.blurb);
+  const picture = el('div');
+  picture.style.cssText = 'width:200px;background:var(--bg);border:1px solid var(--line);border-radius:8px';
+  const draw = (): void => { picture.innerHTML = diveSvg(d, animalPhysics(view.animal)); };
+  draw();
+  const textKnob = (label: string, hint: string, value: string, read: (text: string) => boolean): HTMLElement => {
+    const box = el('div', 'knob');
+    const i = el('input');
+    i.value = value;
+    i.setAttribute('aria-label', label);
+    i.style.cssText = 'grid-column:1/-1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 8px;font-family:var(--mono);font-size:13px';
+    i.addEventListener('input', () => { const ok = read(i.value); i.style.borderColor = ok ? 'var(--line)' : 'var(--danger)'; if (ok) { draw(); changed(); } });
+    box.append(el('label', '', label), el('span'), el('div', 'hint', hint), i);
+    return box;
+  };
+  dive.append(picture);
+  if (d.path) {
+    dive.append(textKnob('Path (step:speed)', 'Vertical speed at chosen steps, joined by straight lines. 60 steps are one second; plus is down, minus is up.', d.path.map((k) => k.join(':')).join('  '), (text) => {
+      const keys = text.trim().split(/\s+/).map((k) => k.split(':').map(Number) as [number, number]);
+      if (keys.length < 2 || keys[0][0] !== 0 || keys.some((k, i) => k.length !== 2 || !k.every(Number.isFinite) || (i > 0 && k[0] <= keys[i - 1][0]))) return false;
+      d.path = keys;
+      return true;
+    }));
+  }
+  dive.append(
+    knob('Commit (steps)', 'How long before a swim-up tap can interrupt the dive.', bag, 'commit', 0, 40, 1),
+    rangeKnob('Breaks hatches from step, to step', 'The yellow part of the picture. Outside it the animal just bumps the hatch.', bag, 'smash', 0, 60, 1),
+    knob('Recharge (steps)', 'Wait before the pattern can be used again. Until then the button gives a plain push.', bag, 'cooldown', 0, 240, 1),
+    knob('Lean', 'How far the nose points down. Picture and hitboxes lean together.', bag, 'tilt', 0, 0.6, 0.01));
+  if (d.surge !== undefined) dive.append(knob('Forward surge', 'Multiplies the scroll speed while the dive plays.', bag, 'surge', 1, 2, 0.05));
+  dive.addEventListener('input', draw);
+
+  const solid = card(`Hitboxes: ${name}`, 'the parts of the picture that count as solid');
+  const show = el('label', 'check');
+  const tick = el('input');
+  tick.type = 'checkbox';
+  tick.checked = view.boxes;
+  tick.addEventListener('change', () => { view.boxes = tick.checked; play.showHitboxes = view.boxes; });
+  show.append(tick, 'Show hitboxes in "Try it" (in the game: H key, or ?hitboxes in the address)');
+  solid.append(show, textKnob('Boxes (x,y,width,height)', 'In pixels of the picture, from its top left. Separate boxes with spaces.', a.hitboxes!.map((b) => [b.x, b.y, b.w, b.h].join(',')).join('  '), (text) => {
+    const boxes = text.trim().split(/\s+/).map((b) => b.split(',').map(Number));
+    if (boxes.some((b) => b.length !== 4 || !b.every(Number.isInteger) || b[2] < 1 || b[3] < 1)) return false;
+    a.hitboxes = boxes.map(([x, y, w, h2]) => ({ x, y, w, h: h2 }));
+    return true;
+  }));
+  return [swim, dive, solid];
+}
+
+function feelCard(): HTMLElement {
+  const f = LEVELS.feel as unknown as Bag;
+  const c = card('Feel', 'shared by every animal and level');
+  c.append(
+    knob('Gravity', 'Added to the sinking speed each step.', f, 'gravity', 0.04, 0.25, 0.005),
+    knob('Push', 'Speed given by a tap, up or down.', f, 'impulse', 0.8, 3, 0.05),
+    knob('Top speed', 'Fastest rise or fall outside a dive pattern.', f, 'maxV', 1, 4, 0.05),
+    knob('Water drag', 'Share of speed kept each step. Lower feels thicker.', f, 'drag', 0.94, 1, 0.001),
+    knob('Climb counted on', 'Share of the push the generator assumes a player can keep up. Lower makes tunnels flatter.', f, 'climbShare', 0.2, 0.9, 0.05),
+    knob('Bounce off the roof', 'Share of the push.', f, 'roofBounce', 0, 1.2, 0.05),
+    knob('Bounce off the floor', 'Share of the push.', f, 'floorBounce', 0, 1.2, 0.05),
+    knob('Bounce after a hit', 'Open-water levels: share of the push after losing a life.', f, 'hurtBounce', 0, 1.2, 0.05),
+    knob('Coin reach (px)', 'How far outside its hitboxes an animal picks up coins.', f, 'coinReach', 0, 8, 1),
+    knob('Camera follow', 'Share of the distance the camera catches up each step.', f, 'cameraEase', 0.02, 0.5, 0.01),
+    knob('Grotto fade (steps)', 'Length of the closing and opening circle.', f, 'warpSteps', 6, 90, 1),
+    knob('Safe time after a grotto (seconds)', 'Nothing can hurt the animal this long after it rejoins the tunnel.', f, 'returnMercy', 0, 4, 0.1),
+    knob('Pause before the results (steps)', 'Time between the last hit and the results screen.', f, 'deathSteps', 0, 120, 1));
+  return c;
+}
+
+function levellingCard(): HTMLElement {
+  const p = ROSTER.progression;
+  const c = card('Levelling', 'levels never change speed, climb or hitboxes');
+  c.append(
+    knob('XP per point', '', p.xp as unknown as Bag, 'perPoint', 0, 10, 0.5),
+    knob('XP per coin', '', p.xp as unknown as Bag, 'perCoin', 0, 10, 0.5),
+    knob('XP per grotto', '', p.xp as unknown as Bag, 'perGrotto', 0, 100, 1),
+    knob('XP per portal', '', p.xp as unknown as Bag, 'perPortal', 0, 100, 1),
+    knob('XP per doubloon', '', p.xp as unknown as Bag, 'perDoubloon', 0, 100, 1),
+    knob('XP for the first level-up', 'Later levels cost this times the level raised to the growth below.', p.curve as unknown as Bag, 'base', 5, 200, 1),
+    knob('Growth', '1 is a straight line; higher makes late levels slower.', p.curve as unknown as Bag, 'growth', 1, 2.5, 0.05),
+    knob('Top level', '', p.curve as unknown as Bag, 'maxLevel', 2, 50, 1),
+    knob('Safe time per level (seconds)', 'Added to the safe time after a hit.', p.perks as unknown as Bag, 'mercySecondsPerLevel', 0, 0.2, 0.01),
+    knob('Dive recharge cut per level', 'Share taken off the recharge. It never drops below half.', p.perks as unknown as Bag, 'cooldownCutPerLevel', 0, 0.05, 0.005));
+  return c;
 }
 
 /* ---------- right column: what the numbers do ---------- */
@@ -377,8 +535,9 @@ const saveRow = el('div', 'seg');
 const useBtn = el('button', 'primary', 'Use in game');
 const resetBtn = el('button', '', 'Back to shipped numbers');
 const copyBtn = el('button', '', 'Copy as levels.json');
-for (const b of [useBtn, resetBtn, copyBtn]) b.type = 'button';
-saveRow.append(useBtn, resetBtn, copyBtn);
+const copyAnimals = el('button', '', 'Copy as animals.json');
+for (const b of [useBtn, resetBtn, copyBtn, copyAnimals]) b.type = 'button';
+saveRow.append(useBtn, resetBtn, copyBtn, copyAnimals);
 const problems = el('p', 'note');
 const json = el('textarea');
 json.readOnly = true;
@@ -399,7 +558,7 @@ const picker = el('input');
 picker.type = 'file'; picker.accept = '.json,application/json'; picker.hidden = true;
 sendRow.append(who, dl, up, picker);
 dl.addEventListener('click', () => {
-  const proposal = { format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, runs: playRuns, levels: LEVELS };
+  const proposal = { format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, runs: playRuns, levels: LEVELS, animals: ROSTER };
   const a = el('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(proposal, null, 2)], { type: 'application/json' }));
   a.download = `proposal-${view.map}-${(who.value.trim() || 'tester').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`;
@@ -415,7 +574,10 @@ picker.addEventListener('change', async () => {
     const levels = data.levels ?? data;
     if (!levels.maps || !levels.difficulties || !levels.fairness) throw new Error('not a proposal');
     for (const key of Object.keys(LEVELS)) delete (LEVELS as unknown as Bag)[key];
-    Object.assign(LEVELS, levels);
+    const shippedNow = JSON.parse(JSON.stringify(SHIPPED_LEVELS));
+    Object.assign(LEVELS, { ...shippedNow, ...levels, maps: { ...shippedNow.maps, ...levels.maps } });      // proposals from before a map or field existed still open
+    if (data.animals && !animalProblems(data.animals).length) replaceRoster(data.animals);
+    if (data.animal && playableIds().includes(data.animal)) view.animal = data.animal;
     if (data.map && LEVELS.maps[data.map]) view.map = data.map;
     if (typeof data.seed === 'number') view.seed = data.seed;
     who.value = data.author ?? ''; note.value = data.note ?? '';
@@ -429,7 +591,7 @@ right.append(previewCard, mixCard, curveCard, simCard, playCard, saveCard);
 
 function generator(): Generator {
   const art = animalArt(view.animal);
-  return new Generator(LEVELS.maps[view.map], LEVELS.difficulties[view.diff], mulberry32(view.seed), PREVIEW_H, art.hit.h, animalPhysics(view.animal).up * 0.5);
+  return new Generator(LEVELS.maps[view.map], LEVELS.difficulties[view.diff], mulberry32(view.seed), PREVIEW_H, art.hit.h, animalPhysics(view.animal).climb);
 }
 
 function drawPreview(): void {
@@ -594,8 +756,8 @@ function showSim(scores: number[], coins: number[], deaths: Record<string, numbe
     row.append(el('span', '', PIECE_NAMES[piece] ?? piece), track, el('span', 'val', String(n)));
     simRows.append(row);
   }
-  if (tunnelOf()) { simNote.textContent = `${scores.length} runs as ${ANIMAL_NAMES[view.animal]} on ${LEVELS.maps[view.map].name}, ${LEVELS.difficulties[view.diff].name}, simulated ${view.skill} player, stopped at ${cap}${capped ? ` (${capped} got there)` : ''}. Bars: what ended the run. The simulated player follows the safe path but misses some chances to act and lets its aim wander; use it to compare settings, not to predict real scores.`; return; }
-  simNote.textContent = `${scores.length} runs as ${ANIMAL_NAMES[view.animal]} on ${LEVELS.maps[view.map].name}, ${LEVELS.difficulties[view.diff].name}, stopped at ${cap}${capped ? ` (${capped} got there)` : ''}. Bars: what ended the run. The automatic player only steers toward the widest clear space, so it is weaker than a person against things that move toward you; read these as a comparison between settings, not as what players will score.`;
+  if (tunnelOf()) { simNote.textContent = `${scores.length} runs as ${nameOf(view.animal)} on ${LEVELS.maps[view.map].name}, ${LEVELS.difficulties[view.diff].name}, simulated ${view.skill} player, stopped at ${cap}${capped ? ` (${capped} got there)` : ''}. Bars: what ended the run. The simulated player follows the safe path but misses some chances to act and lets its aim wander; use it to compare settings, not to predict real scores.`; return; }
+  simNote.textContent = `${scores.length} runs as ${nameOf(view.animal)} on ${LEVELS.maps[view.map].name}, ${LEVELS.difficulties[view.diff].name}, stopped at ${cap}${capped ? ` (${capped} got there)` : ''}. Bars: what ended the run. The automatic player only steers toward the widest clear space, so it is weaker than a person against things that move toward you; read these as a comparison between settings, not as what players will score.`;
 }
 
 simBtn.addEventListener('click', runSim);
@@ -638,20 +800,28 @@ playAgain.addEventListener('click', restartPlay);
 /* ---------- save ---------- */
 
 function showStatus(): void {
-  status.textContent = usingOverride() ? 'The game is using numbers saved from this board.' : 'The game is using the shipped numbers.';
+  status.textContent = usingOverride() || usingAnimalOverride() ? 'The game is using numbers saved from this board.' : 'The game is using the shipped numbers.';
 }
 
-useBtn.addEventListener('click', () => { saveOverride(); showStatus(); });
+useBtn.addEventListener('click', () => { saveOverride(); saveAnimalOverride(); showStatus(); });
 resetBtn.addEventListener('click', () => {
   clearOverride();
+  clearAnimalOverride();
   if (!LEVELS.maps[view.map]) view.map = mapIds()[0];
   buildControls();
   changed();
   showStatus();
 });
 copyBtn.addEventListener('click', () => {
+  json.value = JSON.stringify(LEVELS, null, 2);
   json.select();
   navigator.clipboard?.writeText(json.value).then(() => { copyBtn.textContent = 'Copied'; setTimeout(() => { copyBtn.textContent = 'Copy as levels.json'; }, 1200); }, () => { /* selection is the fallback */ });
+});
+
+copyAnimals.addEventListener('click', () => {
+  json.value = JSON.stringify(ROSTER, null, 2);
+  json.select();
+  navigator.clipboard?.writeText(json.value).then(() => { copyAnimals.textContent = 'Copied'; setTimeout(() => { copyAnimals.textContent = 'Copy as animals.json'; }, 1200); }, () => { /* selection is the fallback */ });
 });
 
 /* ---------- refresh ---------- */
@@ -664,9 +834,9 @@ function changed(): void {
     drawPreview();
     drawMix();
     drawCurves();
-    const found = levelProblems(Object.keys(PIECES), Object.keys(THEMES));
+    const found = [...levelProblems(Object.keys(PIECES), Object.keys(THEMES)), ...animalProblems(ROSTER)];
     problems.className = found.length ? 'note warn' : 'note';
-    problems.textContent = found.length ? `Problems: ${found.join('; ')}` : '"Use in game" saves these numbers in this browser so the game picks them up. To make them permanent, copy the text below into src/pixel/levels.json.';
+    problems.textContent = found.length ? `Problems: ${found.join('; ')}` : '"Use in game" saves these numbers in this browser so the game picks them up. To make them permanent, use the two copy buttons and paste into src/pixel/levels.json and src/pixel/animals.json.';
     json.value = JSON.stringify(LEVELS, null, 2);
   });
 }
