@@ -7,6 +7,7 @@ import '@fontsource/press-start-2p/index.css';
 import './style.css';
 
 import { animal, animalPhysics, animalProblems, playableIds, ROSTER, usingAnimalOverride, type AnimalId } from './animals';
+import { version } from '../../package.json';
 import { animalSvg, PIECES, THEMES } from './art';
 import { diveSvg as drawDive } from './dive';
 import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
@@ -170,7 +171,7 @@ function boot(): void {
 
   const screens = {
     menu: (): string => `<div class="screen">
-      <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p></div>
+      <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p><p class="small" style="opacity:.6">V${version}</p></div>
       <div class="vbox center" style="gap:12px;min-height:118px;justify-content:center">${animalSvg(state.animal, 9)}<p class="gold">HI-SCORE ${pad(state.best)}</p><p class="small">${animal(state.animal).name} &middot; LV ${levelFor(save.xp[state.animal] ?? 0).level}</p>${state.bank > 0 ? `<p class="small">COINS ${state.bank}</p>` : ''}${usingOverride() || usingAnimalOverride() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
       <div class="grow"></div>
       <div class="stack">

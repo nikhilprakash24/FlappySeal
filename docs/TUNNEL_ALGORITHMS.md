@@ -1,6 +1,6 @@
 # Tunnel generator: algorithms and parameters
 
-Status: first raw version (phase 0). Code: `src/pixel/tunnel.ts` (generator, no drawing), `src/pixel/game.ts` (`stepTunnel`, `renderTunnel`, `makeTunnel`, `botStep`), `src/pixel/art.ts` (`drawTunnel`, `boulder`). Numbers: `src/pixel/levels.json`, in each tunnel map's `tunnel` block plus the map fields it shares with open-water maps. Tests: `src/pixel/__tests__/tunnel.test.ts`.
+Code: `src/pixel/tunnel.ts` (generator, no drawing), `src/pixel/game.ts` (`stepTunnel`, `renderTunnel`, `makeTunnel`, `botStep`), `src/pixel/art.ts` (`drawTunnel`, `boulder`). Numbers: `src/pixel/levels.json`, in each tunnel map's `tunnel` block plus the map fields it shares with open-water maps. Tests: `src/pixel/__tests__/tunnel.test.ts`.
 
 A map is a tunnel map when it has a `tunnel` block. Maps without one are the open-water (classic) maps and are described in `PIXEL_LEVEL_TUNING.md`.
 
@@ -96,7 +96,7 @@ Proved for 60 seeds x every tunnel map (x every difficulty for the first): a slo
 
 Not proved: that the real obstacle art matches the stand-ins used in tests (the game uses the same placement code, but the test obstacles are simple boxes); that a person can follow the lane comfortably (that is what play-testing and the simulated players are for); anything about pieces that fall or change size in ways their first 8 seconds do not show.
 
-## Known gaps in this raw version
+## Known gaps
 
 - No current columns and no falling icicles in tunnels. A `flow` covers a whole stretch instead.
 - No islands that split the tunnel in two.

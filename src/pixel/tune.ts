@@ -10,7 +10,7 @@ import { animalArt } from './art';
 import { ROSTER, animal, animalProblems, clearAnimalOverride, playableIds, replaceRoster, saveAnimalOverride, usingAnimalOverride } from './animals';
 import { diveSvg } from './dive';
 import {
-  LEVELS, SHIPPED_LEVELS, clearOverride, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
+  LEVELS, SHIPPED_LEVELS, clearOverride, mergeLevels, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
   type Range,
 } from './levels';
 
@@ -343,18 +343,23 @@ function treasureCard(): HTMLElement {
 
 function portalCard(): HTMLElement {
   const m = LEVELS.maps[view.map];
-  const c = card('Portals', `${m.name} · each door is met once per run, in this order`);
+  const c = card('Portals', `${m.name} · they keep coming for the whole run`);
   if (!m.portals) { c.append(el('p', 'note', 'This map has none.')); return c; }
-  m.portals.doors.forEach((d, i) => {
-    const box = el('div', 'knob');
-    const pick = el('select');
-    for (const id of Object.keys(LEVELS.grottoes)) { const o = el('option', '', LEVELS.grottoes[id].name); o.value = id; pick.append(o); }
-    pick.value = d.area;
-    pick.setAttribute('aria-label', `Portal ${i + 1} leads to`);
-    pick.addEventListener('change', () => { d.area = pick.value; changed(); });
-    box.append(el('label', '', `Portal ${i + 1} leads to`), pick);
-    c.append(box, rangeKnob(`Portal ${i + 1} appears at (px)`, 'Distance into the run.', d as unknown as Bag, 'at', 0, 30000, 50));
-  });
+  const p = m.portals;
+  const list = el('div');
+  list.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px';
+  for (const id of Object.keys(LEVELS.grottoes)) {
+    const lab = el('label', 'check');
+    const tick = el('input');
+    tick.type = 'checkbox';
+    tick.checked = p.areas.includes(id);
+    tick.addEventListener('change', () => { p.areas = Object.keys(LEVELS.grottoes).filter((a) => (a === id ? tick.checked : p.areas.includes(a))); changed(); });
+    lab.append(tick, LEVELS.grottoes[id].name);
+    list.append(lab);
+  }
+  c.append(el('p', 'note', 'Areas they may lead to. None ticked means no portals.'), list,
+    rangeKnob('First portal after (px)', 'Distance into the run.', p as unknown as Bag, 'first', 200, 30000, 50),
+    rangeKnob('From one portal to the next (px)', 'They keep coming for the whole run.', p as unknown as Bag, 'every', 300, 30000, 50));
   c.append(knob('Time in the area (px)', 'Distance swum there before coming back.', m.portals as unknown as Bag, 'length', 200, 2000, 10));
   if (m.tunnel) c.append(rangeKnob('Comes out further on (px)', '0 to 0 comes back to where it went in.', m.portals as unknown as Bag, 'forward', 0, 3000, 10));
   return c;
@@ -555,11 +560,18 @@ const up = el('button', '', 'Open a proposal');
 dl.type = 'button'; up.type = 'button';
 const picker = el('input');
 picker.type = 'file'; picker.accept = '.json,application/json'; picker.hidden = true;
-sendRow.append(who, dl, up, picker);
+const cp = el('button', '', 'Copy proposal');
+cp.type = 'button';
+sendRow.append(who, cp, dl, up, picker);
+const proposalText = (): string => JSON.stringify({ format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, levels: LEVELS, animals: ROSTER }, null, 2);
+cp.addEventListener('click', () => {
+  json.value = proposalText();
+  json.select();
+  navigator.clipboard?.writeText(json.value).then(() => { cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = 'Copy proposal'; }, 1200); }, () => { /* selection is the fallback */ });
+});
 dl.addEventListener('click', () => {
-  const proposal = { format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, levels: LEVELS, animals: ROSTER };
   const a = el('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(proposal, null, 2)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([proposalText()], { type: 'application/json' }));
   a.download = `proposal-${view.map}-${(who.value.trim() || 'tester').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
@@ -574,7 +586,7 @@ picker.addEventListener('change', async () => {
     if (!levels.maps || !levels.difficulties || !levels.fairness) throw new Error('not a proposal');
     for (const key of Object.keys(LEVELS)) delete (LEVELS as unknown as Bag)[key];
     const shippedNow = JSON.parse(JSON.stringify(SHIPPED_LEVELS));
-    Object.assign(LEVELS, { ...shippedNow, ...levels, maps: { ...shippedNow.maps, ...levels.maps } });      // proposals from before a map or field existed still open
+    Object.assign(LEVELS, mergeLevels(shippedNow, levels));      // proposals from before a map or field existed still open
     if (data.animals && !animalProblems(data.animals).length) replaceRoster(data.animals);
     if (data.animal && playableIds().includes(data.animal)) view.animal = data.animal;
     if (data.map && LEVELS.maps[data.map]) view.map = data.map;
@@ -584,7 +596,7 @@ picker.addEventListener('change', async () => {
   } catch { problems.className = 'note warn'; problems.textContent = 'That file is not a FlappySeal proposal.'; }
   picker.value = '';
 });
-saveCard.append(saveRow, problems, el('h3', '', 'Send your changes back'), el('p', 'note', 'A proposal is one file holding every number as you have it now, your notes, and the last balance check. Send the file to the team; they open it here with "Open a proposal" to play exactly what you played.'), note, sendRow, json);
+saveCard.append(saveRow, problems, el('h3', '', 'Send your changes back'), el('p', 'note', 'A proposal is one file holding every number as you have it now, your notes, and the last balance check. Send it to the team; they open it here with "Open a proposal" to play exactly what you played. If the download does nothing, use Copy proposal and paste it into a message or a .json file.'), note, sendRow, json);
 
 right.append(previewCard, mixCard, curveCard, simCard, playCard, saveCard);
 

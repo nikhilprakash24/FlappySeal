@@ -6,12 +6,29 @@
  * Positions are world x: pixels from the start of the current area. docs/BONUSES.md explains the numbers.
  */
 
-import { LEVELS, type MapConfig, type Range, type TreasureConfig } from './levels';
+import { LEVELS, type MapConfig, type PortalConfig, type Range, type TreasureConfig } from './levels';
 import type { Rect } from './draw';
 
 export interface Doubloon { x: number; y: number; /** Set while it flies out of a brick. */ fly?: { x0: number; y0: number; x1: number; y1: number; step: number } }
 export interface Brick { x: number; y: number; hit: boolean; shake: number; lane: number; /** A popped doubloon may not land beyond this. */ limit: number }
 export interface Door { x: number; y: number; /** 1 stands on the floor, -1 hangs from the roof. */ side: 1 | -1; area: string; lane: number; used: boolean }
+
+/**
+ * Where the next portal goes, given the ones before it. It uses its own fixed scramble of the seed,
+ * so portals never disturb the draws that shape the tunnel.
+ */
+export function nextDoor(p: PortalConfig | undefined, seed: number, before: Door[]): { at: number; area: string; side: 1 | -1 } | null {
+  if (!p?.areas.length) return null;
+  const roll = (n: number): number => {
+    let x = Math.imul((seed ^ (before.length * 977 + n * 131 + 1)) >>> 0, 0x85ebca6b);
+    x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+    return ((x ^ (x >>> 16)) >>> 0) / 2 ** 32;
+  };
+  const last = before[before.length - 1];
+  const [lo, hi] = last ? p.every : p.first;
+  const choice = p.areas.length > 1 ? p.areas.filter((a) => a !== last?.area) : p.areas;
+  return { at: (last?.x ?? 0) + lo + (hi - lo) * roll(1), area: choice[Math.floor(roll(2) * choice.length)], side: roll(3) < 0.5 ? 1 : -1 };
+}
 
 export const BRICK_W = 10;
 export const BRICK_H = 9;

@@ -319,33 +319,27 @@
         ]
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "garden",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "aurora",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       },
       "grotto": {
@@ -596,33 +590,27 @@
         ]
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "geode",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "pearl",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       },
       "grotto": {
@@ -853,33 +841,26 @@
         "length": 620
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "pearl",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "ember",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       }
     },
@@ -1088,33 +1069,26 @@
         "length": 620
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "garden",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "geode",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       }
     },
@@ -1327,33 +1301,26 @@
         "length": 620
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "aurora",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "abyss",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       }
     },
@@ -1563,33 +1530,26 @@
         "length": 620
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "abyss"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "garden",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "ember",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       }
     },
@@ -1817,33 +1777,27 @@
         "length": 620
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "pearl",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "abyss",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       }
     },
@@ -2061,33 +2015,26 @@
         "length": 620
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode"
+        ],
+        "first": [
+          400,
+          650
+        ],
+        "every": [
+          900,
+          1500
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "geode",
-            "at": [
-              400,
-              650
-            ]
-          },
-          {
-            "area": "aurora",
-            "at": [
-              1300,
-              1700
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              2300,
-              2900
-            ]
-          }
         ]
       }
     },
@@ -2191,33 +2138,27 @@
         ]
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          350,
+          550
+        ],
+        "every": [
+          800,
+          1300
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "garden",
-            "at": [
-              350,
-              550
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1200,
-              1600
-            ]
-          },
-          {
-            "area": "abyss",
-            "at": [
-              2200,
-              2800
-            ]
-          }
         ]
       }
     },
@@ -2334,33 +2275,27 @@
         ]
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          350,
+          550
+        ],
+        "every": [
+          800,
+          1300
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "geode",
-            "at": [
-              350,
-              550
-            ]
-          },
-          {
-            "area": "pearl",
-            "at": [
-              1200,
-              1600
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              2200,
-              2800
-            ]
-          }
         ]
       }
     },
@@ -2484,33 +2419,27 @@
         ]
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          350,
+          550
+        ],
+        "every": [
+          800,
+          1300
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "ember",
-            "at": [
-              350,
-              550
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1200,
-              1600
-            ]
-          },
-          {
-            "area": "aurora",
-            "at": [
-              2200,
-              2800
-            ]
-          }
         ]
       }
     },
@@ -2664,33 +2593,27 @@
         ]
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "vault",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          350,
+          550
+        ],
+        "every": [
+          800,
+          1300
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "garden",
-            "at": [
-              350,
-              550
-            ]
-          },
-          {
-            "area": "vault",
-            "at": [
-              1200,
-              1600
-            ]
-          },
-          {
-            "area": "geode",
-            "at": [
-              2200,
-              2800
-            ]
-          }
         ]
       }
     },
@@ -2823,33 +2746,26 @@
         ]
       },
       "portals": {
+        "areas": [
+          "pearl",
+          "garden",
+          "aurora",
+          "ember",
+          "geode",
+          "abyss"
+        ],
+        "first": [
+          350,
+          550
+        ],
+        "every": [
+          800,
+          1300
+        ],
         "length": 480,
         "forward": [
           0,
           0
-        ],
-        "doors": [
-          {
-            "area": "pearl",
-            "at": [
-              350,
-              550
-            ]
-          },
-          {
-            "area": "abyss",
-            "at": [
-              1200,
-              1600
-            ]
-          },
-          {
-            "area": "ember",
-            "at": [
-              2200,
-              2800
-            ]
-          }
         ]
       }
     }

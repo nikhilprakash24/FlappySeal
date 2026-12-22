@@ -12,7 +12,7 @@ import { Dive, diveTrace } from './dive';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
 import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
-import { brickBox, mouthOf, Treasure, type Door } from './treasure';
+import { brickBox, mouthOf, nextDoor, Treasure, type Door } from './treasure';
 import { TunnelGen } from './tunnel';
 
 export { animalPhysics } from './animals';
@@ -865,18 +865,13 @@ export class Game {
     this.spacing = s.spacing;
     const x = this.scroll + base;
     this.treasure.offer(x + o.w + 8, x + s.spacing - 10, s.lane, s.gap);
-    const door = this.map.portals?.doors[this.doors.length];
-    if (door) {
-      const roll = mulberry32(this.seed + 977 * (this.doors.length + 1));
-      if (x >= door.at[0] + (door.at[1] - door.at[0]) * roll()) {
-        // a portal gets its own stretch of open water before the next obstacle
-        const side = roll() < 0.5 ? 1 : -1;
-        const y = Math.max(this.theme.ceiling + 14, Math.min(this.floor - 14, s.lane + side * (s.gap / 2 - 2)));
-        this.doors.push({ x: x + s.spacing + 14, y, side, area: door.area, lane: s.lane, used: false });
-        this.spacing += 64;
-      }
+    const door = nextDoor(this.map.portals, this.seed, this.doors);
+    if (door && x >= door.at) {
+      // a portal gets its own stretch of open water before the next obstacle
+      const y = Math.max(this.theme.ceiling + 14, Math.min(this.floor - 14, s.lane + door.side * (s.gap / 2 - 2)));
+      this.doors.push({ x: x + s.spacing + 14, y, side: door.side, area: door.area, lane: s.lane, used: false });
+      this.spacing += 64;
     }
-    this.speed = this.gen.speedAt(this.gen.n);
   }
 
   private darkness(): HTMLCanvasElement {
