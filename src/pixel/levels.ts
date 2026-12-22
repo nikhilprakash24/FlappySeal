@@ -44,6 +44,17 @@ export interface MoveEntry {
   toothWidth?: Range;
   /** Multiplier on how many obstacles appear; 0 keeps the stretch empty. */
   obstacles?: number;
+  /** Sharp-cornered wave: the tunnel runs straight up, then straight down. Height; uses `wavelength`. */
+  zigzag?: Range;
+  /** The drift happens in this many ledges instead of one smooth slope. */
+  ledges?: Range;
+  /** A current along the whole stretch, added to gravity each step. Negative lifts. */
+  flow?: Range;
+  /** Pixels between coins laid along the safe path, and how far the line weaves off it. */
+  coinLine?: number;
+  coinWeave?: Range;
+  /** A cracked hatch in the floor this wide. The safe path dips to it, and a dive breaks it open. */
+  hatch?: Range;
 }
 
 export interface TunnelConfig {
@@ -85,6 +96,8 @@ export interface MapConfig {
   coins: { chance: number; from?: number; count: Range; step: number; risk: Range };
   /** Present on tunnel maps; open-water (classic) maps leave it out. */
   tunnel?: TunnelConfig;
+  /** Which grotto lies under this map's hatches, and how long it is. */
+  grotto?: { id: string; length: number };
 }
 
 export interface Difficulty {
@@ -96,7 +109,36 @@ export interface Difficulty {
   currents: number;
 }
 
+/** Numbers for how swimming, bumping and being hurt feel, shared by every animal and map. */
+export interface Feel {
+  /** Harbor seal physics in pixels per step; animals multiply these through their handling type. */
+  gravity: number;
+  impulse: number;
+  maxV: number;
+  drag: number;
+  /** Share of the swim-up push the generator counts on as a steady climb. */
+  climbShare: number;
+  /** Speed after bumping the roof or the floor, as a share of the dive or swim-up push. */
+  roofBounce: number;
+  floorBounce: number;
+  /** The same after losing a life on an open-water map. */
+  hurtBounce: number;
+  /** Reach of an animal beyond its hitboxes when picking up coins. */
+  coinReach: number;
+  /** Steps between the last hit and the game-over screen. */
+  deathSteps: number;
+  /** Share of the distance to its target the camera covers per step. */
+  cameraEase: number;
+  /** Steps of the closing and opening circle when entering or leaving a grotto. */
+  warpSteps: number;
+  /** Seconds of safety on returning from a grotto. */
+  returnMercy: number;
+}
+
 export interface LevelFile {
+  feel: Feel;
+  /** Bonus passages reached through hatches. Same fields as a map; every one is a tunnel. */
+  grottoes: Record<string, MapConfig>;
   fairness: { reach: number; floatClearance: number };
   difficulties: Record<string, Difficulty>;
   maps: Record<string, MapConfig>;
@@ -107,7 +149,12 @@ const OVERRIDE_KEY = 'flappyseal_px_levels_override';
 function load(): LevelFile {
   try {
     const saved = localStorage.getItem(OVERRIDE_KEY);
-    if (saved) return JSON.parse(saved) as LevelFile;
+    if (saved) {
+      // settings saved before a field, map or grotto existed keep working: the shipped ones fill the holes
+      const base = JSON.parse(JSON.stringify(raw)) as LevelFile;
+      const mine = JSON.parse(saved) as LevelFile;
+      return { ...base, ...mine, feel: { ...base.feel, ...mine.feel }, maps: { ...base.maps, ...mine.maps }, grottoes: { ...base.grottoes, ...mine.grottoes } };
+    }
   } catch { /* no storage, or a bad override: fall back to the shipped file */ }
   return JSON.parse(JSON.stringify(raw)) as LevelFile;
 }
@@ -138,7 +185,7 @@ export function clearOverride(): void {
 /** Problems in the tuning data that would otherwise only show up mid-game. */
 export function levelProblems(knownPieces: string[], knownThemes: string[], file: LevelFile = LEVELS): string[] {
   const out: string[] = [];
-  for (const [id, m] of Object.entries(file.maps)) {
+  for (const [id, m] of [...Object.entries(file.maps), ...Object.entries(file.grottoes)]) {
     if (!knownThemes.includes(m.theme)) out.push(`${id}: unknown theme "${m.theme}"`);
     if (!knownPieces.includes(m.openers.piece)) out.push(`${id}: unknown opener piece "${m.openers.piece}"`);
     for (const p of m.pieces) {
@@ -150,6 +197,15 @@ export function levelProblems(knownPieces: string[], knownThemes: string[], file
     }
     if (m.gap.min > m.gap.start) out.push(`${id}: gap.min is larger than gap.start`);
     if (!(m.lives >= 1)) out.push(`${id}: lives must be 1 or more`);
+    if (m.grotto) {
+      const g = file.grottoes[m.grotto.id];
+      if (!g?.tunnel) out.push(`${id}: unknown grotto "${m.grotto.id}"`);
+      else if (!m.tunnel || g.tunnel.view !== m.tunnel.view || g.tunnel.worldHeight !== m.tunnel.worldHeight || g.tunnel.playerX !== m.tunnel.playerX) out.push(`${id}: its grotto must share its view, worldHeight and playerX`);
+    }
+    for (const mv of m.tunnel?.moves ?? []) {
+      if (mv.hatch && !m.grotto) out.push(`${id}: move "${mv.move}" has a hatch but the map names no grotto`);
+      if (mv.flow && Math.max(...mv.flow.map(Math.abs)) > file.feel.gravity * 0.6 + 1e-9) out.push(`${id}: move "${mv.move}" has a flow stronger than 0.6 of gravity`);
+    }
     if (m.tunnel) {
       if (!m.tunnel.moves.some((mv) => mv.weight > 0 && !(mv.fromDistance! > 0))) out.push(`${id}: no tunnel move is available at the start`);
       if (m.tunnel.open[1] < m.gap.min * m.tunnel.tightest) out.push(`${id}: tunnel opening ends smaller than the tightest allowed`);

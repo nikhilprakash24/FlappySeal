@@ -59,7 +59,9 @@ The `tunnel` block:
 | `score.pxPerPoint`, `score.perObstacle` | Scoring. Distance only since the first council review. | 50, 0 |
 | `moves[]` | The move table, below. | |
 
-A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `dir` (`up`/`down`), `wave`, `wavelength`, `open`, `squeeze`, `teeth`, `toothGap`, `toothWidth`, `obstacles`. Moves are only data: a new move is a new row, no code.
+Beside the `tunnel` block, a map with hatches has `grotto: { id, length }`: which entry of `grottoes` lies below, and how long it is.
+
+A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `dir` (`up`/`down`), `wave`, `wavelength`, `open`, `squeeze`, `teeth`, `toothGap`, `toothWidth`, `obstacles`, `zigzag`, `ledges`, `flow`, `coinLine`, `coinWeave`, `hatch`. Moves are only data: a new move is a new row, no code.
 
 | Move in the cave | What makes it that move |
 | --- | --- |
@@ -70,6 +72,22 @@ A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `di
 | chamber | `open` above 1, more obstacles |
 | teeth | `teeth`, alternating from roof and floor, no obstacles |
 
+| Move in the newer maps | What makes it that move |
+| --- | --- |
+| zigzag | `zigzag` height + `wavelength`: straight up, then straight down |
+| ledges | `drift` taken in `ledges` steps instead of one slope |
+| surge, updraft, undertow | `flow`: a current along the whole stretch, added to gravity. Minus lifts. At most 0.6 of gravity; `levelProblems` reports more. |
+| hatch | `hatch` width. The safe path dips to a cracked floor. Needs a `grotto` on the map. |
+| the grotto's own moves | `coinLine` (pixels between coins laid on the path) and `coinWeave` (how far the line wanders) |
+
+## Hatches and grottoes
+
+A dive that reaches a hatch during its `smash` steps breaks it. The game puts the main tunnel aside,
+builds the grotto from its own seed, and swaps back when `grotto.length` pixels are covered. The score counts
+distance through both. Any other touch of a hatch is a bump and never costs a life. A grotto is an
+ordinary map entry under `grottoes`, and must share `view`, `worldHeight` and `playerX` with the maps
+that use it.
+
 ## What the tests prove, and what they do not
 
 Proved for 60 seeds x every tunnel map (x every difficulty for the first): a slope-limited path with the full corridor exists through the rock; the lane is inside the rock with the full corridor and never steeper than allowed; no stand-in obstacle enters the corridor at any moment of its motion; the same seed gives the same tunnel; fewer than a quarter of obstacles are dropped.
@@ -78,8 +96,8 @@ Not proved: that the real obstacle art matches the stand-ins used in tests (the 
 
 ## Known gaps in this raw version
 
-- No currents, no falling icicles in tunnels.
-- No islands that split the tunnel in two, no zigzag, no steps.
+- No current columns and no falling icicles in tunnels. A `flow` covers a whole stretch instead.
+- No islands that split the tunnel in two.
 - The ramp is a straight line; there is no tension-and-release pacing yet.
 - The simulated player's skill profiles are guesses, not fitted to real play.
 - The Unity fork does not have any of this.

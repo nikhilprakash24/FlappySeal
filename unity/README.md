@@ -1,5 +1,10 @@
 # FlappySeal for Unity
 
+> **Behind the web build.** This port covers the first three open-water maps only. It has no tunnels,
+> none of the newer animals or dive patterns, no hitbox lists, no grottoes and no levelling. It holds a
+> current copy of `levels.json`, which names maps, themes and pieces this code does not know, so expect
+> the newer maps to fail here until it is brought up to date.
+
 A Unity fork of the pixel game in `src/pixel`. Same three maps, obstacles, currents, animals,
 difficulties and screens, reading the same tuning file.
 

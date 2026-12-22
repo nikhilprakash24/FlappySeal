@@ -5,7 +5,10 @@ Everything about what appears on a map, where, and how often lives in one file:
 differently. No code changes are needed to retune a map, add a difficulty, or add a new map that
 reuses existing art.
 
-All distances are in game pixels. The screen is 78 game pixels wide and roughly 120 to 184 tall
+Animals, dives and hitboxes live in `animals.json`: see [ANIMALS_AND_DIVES.md](ANIMALS_AND_DIVES.md).
+Tunnel maps have extra fields: see [TUNNEL_ALGORITHMS.md](TUNNEL_ALGORITHMS.md).
+
+All distances are in game pixels. Open-water maps show 78 game pixels across; the screen is roughly 120 to 184 tall
 depending on the phone. Speeds are game pixels per step, at 60 steps per second.
 
 ## How a run is generated
@@ -19,6 +22,33 @@ depending on the phone. Speeds are game pixels per step, at 60 steps per second.
 6. With probability `currents.chance`, a current is placed in the open water after the obstacle.
 
 Every draw uses one seeded random generator per run, so a run can be reproduced from its seed.
+
+## The maps
+
+| Map | Kind | Lives | What it is about |
+| --- | --- | --- | --- |
+| `cave` Sea Cave, `trench` Deep Trench | Tunnel | 1, 3 | The first two tunnels, unchanged |
+| `kelp` Kelp Forest | Tunnel | 2 | Rolling waves, surges, wide rooms |
+| `glacier` Glacier Rift | Tunnel | 1 | Sharp zigzags and ice teeth |
+| `volcano` Ember Vents | Tunnel | 2 | Ledges and rising currents |
+| `crystal` Crystal Hollow | Tunnel | 1 | Teeth, zigzags and floating shards |
+| `wrecks` Ship Graveyard | Tunnel | 3 | Big rooms full of drifting barrels |
+| `moon` Moon Lagoon | Tunnel, dark | 3 | Long drifts and sinking currents by night |
+| `reef`, `deep`, `ice`, `sea`, `ruins` | Open water | 1, 1, 1, 1, 3 | The classic maps |
+
+## Feel
+
+The `feel` block at the top of the file is shared by every animal and map.
+
+| Field | Meaning |
+| --- | --- |
+| `gravity`, `impulse`, `maxV`, `drag` | Harbor seal physics per step. Handling types multiply them. |
+| `climbShare` | Share of a push the generator counts on as steady climbing. Lower makes flatter tunnels. |
+| `roofBounce`, `floorBounce`, `hurtBounce` | Speed after bumping rock, or after losing a life in open water, as a share of a push |
+| `coinReach` | Pixels beyond the hitboxes at which coins are collected |
+| `cameraEase` | Share of the distance the camera catches up per step |
+| `warpSteps`, `returnMercy` | Grotto fade in steps, and seconds of safety on coming back |
+| `deathSteps` | Pause before the results screen |
 
 ## Difficulties
 
@@ -40,7 +70,7 @@ The entry named `normal` is the fallback and must exist.
 | Field | Meaning |
 | --- | --- |
 | `name`, `short` | Full name, and the label on the menu button |
-| `theme` | Which art set to use: `reef`, `deep` or `ice` |
+| `theme` | Which art set to use: `reef`, `deep`, `ice`, `sea`, `ruins`, `kelp`, `glacier`, `volcano`, `crystal`, `wrecks`, `moon` or `pearl` |
 | `scroll.start` | Scroll speed at the start of a run |
 | `scroll.perObstacle` | Speed added for each obstacle spawned |
 | `scroll.max` | Speed cap |
@@ -116,7 +146,7 @@ can be passed on either side.
 
 ## The tuning board
 
-Open `tune.html` (run `npm run dev`, then `/tune.html`). It shows every number in this document as a control and, beside it:
+Open `tune.html` (run `npm run dev`, then `/tune.html`). It shows every number in this document as a control and, beside it. It also edits the chosen animal's swimming type, dive path and hitboxes, the shared feel, and levelling:
 
 - **Level preview**: the first 24 obstacles of a run as the generator would build them, with the safe path drawn as a dotted line.
 - **Spawn mix**: each piece's real share of spawns after `from` and the difficulty's hazard multiplier.
@@ -124,7 +154,7 @@ Open `tune.html` (run `npm run dev`, then `/tune.html`). It shows every number i
 - **Balance check**: an automatic player plays 40 runs and reports median, worst and best score, how many runs end before 5, coins per run, and which piece ended each run. The automatic player only steers toward the widest clear space, so use it to compare settings, not to predict a person's score.
 - **Try it**: play the level with the numbers as they are.
 
-"Use in game" saves the numbers in the browser (the menu then shows CUSTOM TUNING ACTIVE); "Back to shipped numbers" removes that. To make a change permanent, copy the JSON from the board into `src/pixel/levels.json` and run `npm run sync:levels`.
+"Use in game" saves the numbers in the browser (the menu then shows CUSTOM TUNING ACTIVE); "Back to shipped numbers" removes that. To make a change permanent, use the board's two copy buttons, paste into `src/pixel/levels.json` and `src/pixel/animals.json`, and run `npm run sync:levels`.
 
 ## Fairness
 
@@ -161,6 +191,14 @@ Coins collected are added to a running total kept on the device.
 | `angelfish` | float | `count` fish in the group, `bob`, `bobSpeed`, `charge`. |
 | `ruins` | wall | Broken column above and below the opening. |
 
+## Pieces added with the six new maps
+
+| Piece | Kind | Parameters |
+| --- | --- | --- |
+| `mossRock`, `crystalShard`, `emberRock` | float | `size` half-width in pixels |
+| `barrel`, `urchin` | float | `bob`, `bobSpeed` |
+| `kelpGate`, `crystalGate` | wall | |
+
 ## Recipes
 
 - **Make a map easier:** raise `gap.start` and `gap.min`, widen both `spacing` ranges, lower `scroll.max`.
@@ -168,7 +206,7 @@ Coins collected are added to a running total kept on the device.
 - **Introduce a threat later:** give it a larger `from`.
 - **Currents on any map:** set that map's `currents.chance` above 0.
 - **A new map from existing art:** copy a map entry, give it a new key and name, pick a `theme`, and edit its table. It appears on the menu automatically.
-- **A new look or a new obstacle** needs code: a theme in `THEMES` or a piece in `PIECES`, both in `src/pixel/art.ts`.
+- **A new look or a new obstacle** needs code: an entry in `LOOKS` in `src/pixel/themes.ts` (colours, light, ridges and one feature), or a piece in `PIECES` in `src/pixel/art.ts`.
 
 ## The Unity fork
 

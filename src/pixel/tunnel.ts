@@ -34,6 +34,8 @@ export interface TunnelOptions<T extends Solid> {
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const lerp = (a: number, b: number, u: number): number => a + (b - a) * u;
 const smooth = (u: number): number => u * u * (3 - 2 * u);
+/** Triangle wave: 0 at 0, 1 at a quarter, -1 at three quarters. */
+const tri = (u: number): number => 1 - 4 * Math.abs(((((u + 0.25) % 1) + 1) % 1) - 0.5);
 
 const hash = (n: number): number => {
   let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
@@ -57,6 +59,9 @@ export class TunnelGen<T extends Solid> {
   /** Things waiting to scroll into view, in order of x. */
   readonly spawns: TunnelSpawn<T>[] = [];
   readonly coins: { x: number; y: number }[] = [];
+  /** Cracked hatches in the floor, and stretches with a current. World x. */
+  readonly hatches: { x: number; w: number }[] = [];
+  readonly flows: { x: number; w: number; force: number }[] = [];
   /** Where each move began, for previews and reports. */
   readonly log: { x: number; move: string }[] = [];
   /** Obstacles placed so far, and obstacles the generator had to drop because nothing fitted. */
@@ -152,6 +157,9 @@ export class TunnelGen<T extends Solid> {
 
     const amp = this.range(mv.wave ?? [0, 0]);
     const wavelength = Math.max(40, this.range(mv.wavelength ?? [100, 150]));
+    // moves without these fields must not draw from the generator, or every older map would change shape
+    const zig = mv.zigzag ? this.range(mv.zigzag) : 0;
+    const ledges = mv.ledges ? Math.max(1, Math.round(this.range(mv.ledges))) : 0;
     const squeeze = clamp(this.range(mv.squeeze ?? [0, 0]), 0, 1);
 
     // 1. proposed shape, before anything is checked for fairness
@@ -164,7 +172,9 @@ export class TunnelGen<T extends Solid> {
       const e = smooth(u);
       let O = lerp(this.open, open1, e);
       if (squeeze > 0) O -= (O - minOpen) * squeeze * Math.sin(Math.PI * u) ** 2;
-      let E = lerp(this.mid, mid1, e) + amp * Math.sin((2 * Math.PI * i) / wavelength) * Math.sin(Math.PI * u);
+      // a ledge is flat for its first half and slopes over its second
+      const along = ledges ? (Math.floor(u * ledges - 1e-9) + smooth(clamp((u * ledges - Math.floor(u * ledges - 1e-9)) * 2 - 1, 0, 1))) / ledges : e;
+      let E = lerp(this.mid, mid1, along) + zig * tri(i / wavelength) * Math.min(1, u * 6, (1 - u) * 6) + amp * Math.sin((2 * Math.PI * i) / wavelength) * Math.sin(Math.PI * u);
       E = clamp(E, rock + O / 2, H - rock - O / 2);
       spine.push(E); opens.push(O); pc.push(E - O / 2); pf.push(E + O / 2);
     }
@@ -208,6 +218,14 @@ export class TunnelGen<T extends Solid> {
         fromRoof = !fromRoof;
       }
     }
+    let hatch: { i: number; w: number } | null = null;
+    if (mv.hatch) {
+      const w = Math.round(this.range(mv.hatch));
+      const i = Math.round(len * 0.55);
+      hatch = { i, w };
+      const off = Math.max(0, (opens[Math.min(len - 1, i)] - C) / 2);   // the path skims the floor on its way over
+      knots.push({ i: i - 30, off }, { i: i + w + 6, off });
+    }
     knots.sort((a, b) => a.i - b.i);
     const offAt = (i: number): number => {
       let a = knots[0];
@@ -237,6 +255,22 @@ export class TunnelGen<T extends Solid> {
     this.mid = spine[len - 1];
     this.open = opens[len - 1];
     this.x = x0 + len;
+
+    if (hatch) {
+      // a level slab, so it reads as something made and is met squarely; only ever cut downward
+      let y = 0;
+      for (let i = hatch.i; i < hatch.i + hatch.w; i++) y = Math.max(y, this.floor[x0 + i]);
+      for (let i = hatch.i; i < hatch.i + hatch.w; i++) this.floor[x0 + i] = y;
+      this.hatches.push({ x: x0 + hatch.i, w: hatch.w });
+    }
+    if (mv.flow) this.flows.push({ x: x0, w: len, force: this.range(mv.flow) });
+    if (mv.coinLine) {
+      const weave = this.range(mv.coinWeave ?? [0, 0]);
+      for (let i = first ? t.view : 10; i < len - 10; i += mv.coinLine) {
+        const cx = x0 + Math.round(i);
+        this.coins.push({ x: cx, y: clamp(this.lane[cx] + weave * Math.sin(i / 23), this.ceil[cx] + 5, this.floor[cx] - 5) });
+      }
+    }
 
     // 4. obstacles and coins, now that the real lane is known
     for (const s of stops) this.place(x0 + s.i, s.entry!, C);

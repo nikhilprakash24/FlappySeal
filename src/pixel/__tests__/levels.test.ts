@@ -14,6 +14,19 @@ describe('levels.json', () => {
     expect(unity).toEqual(web);
   });
 
+  it('gives every map its own name, and every tunnel map its own look or its own mix', () => {
+    const maps = Object.values(LEVELS.maps);
+    expect(new Set(maps.map((m) => m.name)).size).toBe(maps.length);
+    expect(new Set(maps.filter((m) => m.tunnel).map((m) => JSON.stringify([m.pieces, m.tunnel!.moves]))).size).toBe(maps.filter((m) => m.tunnel).length);
+  });
+
+  it('leaves a player at least 1.6 seconds of view ahead in every tunnel on normal', () => {
+    for (const id of mapIds()) {
+      const { tunnel: t, scroll } = LEVELS.maps[id];
+      if (t) expect((t.view - t.playerX) / scroll.max / 60, id).toBeGreaterThanOrEqual(1.6);
+    }
+  });
+
   it('defines at least one map and a normal difficulty', () => {
     expect(mapIds().length).toBeGreaterThan(0);
     expect(difficultyIds()).toContain('normal');
