@@ -20,6 +20,10 @@ const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
 const pad = (n: number): string => String(n).padStart(4, '0');
+/** Names come from the tuning file, which a tester's proposal can replace, so they are never trusted as HTML. */
+const esc = (s: string): string => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const RUNS_KEY = 'flappyseal_px_runs';
+const savedRuns = (): unknown[] => { try { return JSON.parse(read(RUNS_KEY) ?? '[]') as unknown[]; } catch { return []; } };
 
 const state = {
   screen: 'menu' as 'menu' | 'maps' | 'animals' | 'play' | 'over',
@@ -34,6 +38,9 @@ const state = {
   coins: 0,
   started: false,
   newBest: false,
+  overAt: 0,
+  seed: 0,
+  flagged: false,
   grottoes: 0,
   haul: { doubloons: 0, bricks: 0, portals: 0 } as Haul,
   gained: { gained: 0, from: 1, to: 1 },
@@ -122,6 +129,11 @@ function boot(): void {
       writeSave(save);
       state.fresh = playableIds().filter((id) => unlocked(id) && !before.includes(id));
       state.screen = 'over';
+      state.overAt = performance.now();
+      state.flagged = false;
+      const run = game.lastRun();
+      state.seed = run.seed;
+      write(RUNS_KEY, JSON.stringify([...savedRuns(), { ...run, at: new Date().toISOString(), unfair: false }].slice(-20)));
       render();
     },
   });
@@ -175,10 +187,10 @@ function boot(): void {
       <div class="vbox center" style="gap:12px;min-height:118px;justify-content:center">${animalSvg(state.animal, 9)}<p class="gold">HI-SCORE ${pad(state.best)}</p><p class="small">${animal(state.animal).name} &middot; LV ${levelFor(save.xp[state.animal] ?? 0).level}</p>${state.bank > 0 ? `<p class="small">COINS ${state.bank}</p>` : ''}${usingOverride() || usingAnimalOverride() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
       <div class="grow"></div>
       <div class="stack">
-        <button class="mapbtn" data-act="maps" aria-label="Choose map"><img src="${thumb(state.map)}" alt=""><span><span class="small">MAP</span><br>${LEVELS.maps[state.map].name}</span><span class="gold">&gt;</span></button>
+        <button class="mapbtn" data-act="maps" aria-label="Choose map"><img src="${thumb(state.map)}" alt=""><span><span class="small">MAP</span><br>${esc(LEVELS.maps[state.map].name)}</span><span class="gold">&gt;</span></button>
         <div class="vbox" style="gap:6px">
           <p class="small">DIFFICULTY</p>
-          <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${d}">${LEVELS.difficulties[d].name}</button>`).join('')}</div>
+          <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${esc(d)}">${esc(LEVELS.difficulties[d].name)}</button>`).join('')}</div>
         </div>
         <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
         <button class="nes-btn is-warning" data-act="animals">CHOOSE ANIMAL</button>
@@ -244,7 +256,7 @@ function boot(): void {
       const goal = next ? unlockGoal(next, state.best, save) : null;
       const g = state.gained;
       return `<div class="screen">
-      <div class="vbox center" style="gap:8px"><h1 style="font-size:24px;text-shadow:4px 4px 0 #e76e55">GAME OVER</h1><p class="small">${LEVELS.maps[state.map].name} · ${LEVELS.difficulties[state.difficulty].name}</p></div>
+      <div class="vbox center" style="gap:8px"><h1 style="font-size:24px;text-shadow:4px 4px 0 #e76e55">GAME OVER</h1><p class="small">${esc(LEVELS.maps[state.map].name)} · ${esc(LEVELS.difficulties[state.difficulty].name)} · RUN ${state.seed}</p></div>
       <div class="nes-container is-dark is-rounded vbox center" style="gap:8px;padding:12px">
         <p class="small">SCORE</p><div class="score">${pad(state.score)}</div>
         <p>HI-SCORE ${pad(state.best)}</p>
@@ -267,6 +279,7 @@ function boot(): void {
       <div class="grow"></div>
       <div class="stack">
         <button class="nes-btn is-primary lg" data-act="play">PLAY AGAIN</button>
+        <button class="nes-btn ${state.flagged ? 'is-disabled' : 'is-error'}" data-act="unfair">${state.flagged ? 'MARKED. THANKS' : 'THAT FELT UNFAIR'}</button>
         <div class="pair"><button class="nes-btn" data-act="animals">ANIMALS</button><button class="nes-btn" data-act="menu">MENU</button></div>
       </div>
     </div>`;
@@ -280,6 +293,11 @@ function boot(): void {
   const act = (name: string, id?: string): void => {
     if (name === 'play') return play();
     if (name === 'pause') game.setPaused(!game.isPaused());
+    if (name === 'unfair' && !state.flagged) {
+      state.flagged = true;
+      const runs = savedRuns() as { unfair: boolean }[];
+      if (runs.length) { runs[runs.length - 1].unfair = true; write(RUNS_KEY, JSON.stringify(runs)); }
+    }
     if (name === 'menu' || name === 'animals' || name === 'maps') { game.stop(); state.screen = name; state.looking = state.animal; }
     if (name === 'map' && id) { state.map = id; write(KEY.map, id); state.screen = 'menu'; measure(); game.resize(H, id); applyLayout(); }
     if (name === 'difficulty' && id) { state.difficulty = id; write(KEY.difficulty, id); }
@@ -287,13 +305,13 @@ function boot(): void {
     render();
   };
 
-  stage.addEventListener('pointerdown', (e) => {
+  // during a run taps count anywhere on the screen, not only on the picture: left half swims up, right half dives
+  window.addEventListener('pointerdown', (e) => {
     if (state.screen !== 'play') return;           // the other screens scroll, so they wait for a full click
     e.preventDefault();
-    const target = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
+    const target = (e.target as HTMLElement).closest?.('[data-act]') as HTMLElement | null;
     if (target) { act(target.dataset.act!, target.dataset.id); return; }
-    const box = stage.getBoundingClientRect();
-    game.tap(e.clientX < box.left + box.width / 2 ? 'up' : 'down');
+    game.tap(e.clientX < window.innerWidth / 2 ? 'up' : 'down');
   });
 
   stage.addEventListener('click', (e) => {

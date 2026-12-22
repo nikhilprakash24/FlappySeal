@@ -248,7 +248,7 @@
           {
             "move": "squeeze",
             "weight": 0.12,
-            "fromDistance": 400,
+            "fromDistance": 1500,
             "length": [
               120,
               170
@@ -275,7 +275,7 @@
           {
             "move": "teeth",
             "weight": 0.1,
-            "fromDistance": 600,
+            "fromDistance": 2400,
             "length": [
               200,
               280
@@ -316,7 +316,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "portals": {
         "areas": [
@@ -519,7 +520,7 @@
           {
             "move": "squeeze",
             "weight": 0.12,
-            "fromDistance": 400,
+            "fromDistance": 1500,
             "length": [
               120,
               170
@@ -546,7 +547,7 @@
           {
             "move": "teeth",
             "weight": 0.1,
-            "fromDistance": 600,
+            "fromDistance": 2400,
             "length": [
               200,
               280
@@ -587,7 +588,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "portals": {
         "areas": [
@@ -834,7 +836,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "grotto": {
         "id": "pearl",
@@ -1012,7 +1015,7 @@
               200,
               280
             ],
-            "fromDistance": 500,
+            "fromDistance": 2400,
             "teeth": [
               0.5,
               0.85
@@ -1062,7 +1065,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "grotto": {
         "id": "pearl",
@@ -1265,7 +1269,7 @@
               120,
               170
             ],
-            "fromDistance": 400,
+            "fromDistance": 1500,
             "squeeze": [
               0.7,
               1
@@ -1294,7 +1298,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "grotto": {
         "id": "pearl",
@@ -1469,7 +1474,8 @@
               8,
               14
             ],
-            "obstacles": 0
+            "obstacles": 0,
+            "fromDistance": 2400
           },
           {
             "move": "zigzag",
@@ -1523,7 +1529,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "grotto": {
         "id": "pearl",
@@ -1741,7 +1748,7 @@
               120,
               170
             ],
-            "fromDistance": 400,
+            "fromDistance": 1500,
             "squeeze": [
               0.6,
               0.9
@@ -1770,7 +1777,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "grotto": {
         "id": "pearl",
@@ -2008,7 +2016,8 @@
               1.0
             ]
           }
-        ]
+        ],
+        "minLookAhead": 1.8
       },
       "grotto": {
         "id": "pearl",

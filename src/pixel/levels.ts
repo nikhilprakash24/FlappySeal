@@ -62,6 +62,8 @@ export interface TunnelConfig {
   view: number;
   worldHeight: number;
   playerX: number;
+  /** The run never scrolls so fast that the player sees less than this many seconds ahead. */
+  minLookAhead?: number;
   /** "hurt": touching rock costs a life. "bounce": rock only pushes back. */
   walls: 'hurt' | 'bounce';
   /** Distance over which speed, corridor and opening move from their start to their end values. */
