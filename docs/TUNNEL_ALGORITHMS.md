@@ -57,6 +57,8 @@ The `tunnel` block:
 | `roughness` | Size of the outward bumps on the rock. | 4 |
 | `laneSwing` | How far toward a wall the lane swings at an obstacle (share of free space). | 0.3 to 0.9 |
 | `score.pxPerPoint`, `score.perObstacle` | Scoring. Distance only since the first council review. | 50, 0 |
+| `graze` | Rock contact no deeper than this many pixels only slides the animal along; deeper contact is a hit. | 2 |
+| `minLookAhead` | Speed is capped so the player always sees at least this many seconds of tunnel ahead of the animal's nose. | 1.8 |
 | `moves[]` | The move table, below. | |
 
 A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `dir` (`up`/`down`), `wave`, `wavelength`, `open`, `squeeze`, `teeth`, `toothGap`, `toothWidth`, `obstacles`. Moves are only data: a new move is a new row, no code.
@@ -69,6 +71,14 @@ A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `di
 | squeeze | `squeeze` near 1, no obstacles |
 | chamber | `open` above 1, more obstacles |
 | teeth | `teeth`, alternating from roof and floor, no obstacles |
+
+## Forgiveness and evidence (added after the first review)
+
+- `fairness.hitInset` (1) shaves pixels off each side of the animal's solid area on tunnel maps.
+- A floating piece is never left with a gap on its far side that is too small to be safe but big enough to tempt: a still piece is pushed into the rock to shut it; a swimming piece is not placed there.
+- Pinches cannot appear before 1,500 px and spikes before 2,400 px (`fromDistance`).
+- Every run is recorded as its seed plus each tap and the step it landed on (`Game.lastRun()`). The game keeps the last 20 in the browser, shows the run number on the game-over screen, and has a "that felt unfair" button that marks the run. Runs played in the sandbox's test panel travel inside a proposal file.
+- Nothing replays a recorded run yet; that is the next piece of the tester loop.
 
 ## What the tests prove, and what they do not
 

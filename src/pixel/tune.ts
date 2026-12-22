@@ -219,6 +219,7 @@ function buildControls(): void {
   const fair = card('Fairness', 'applies to every level');
   fair.append(
     knob('Reach', 'How far the safe path may move between two obstacles, as a share of what the animal can actually climb in that time. Lower is kinder; above 1 can demand the impossible.', f, 'reach', 0.2, 1.2, 0.05),
+    knob('Hit area inset (px, tunnel maps)', 'Pixels shaved off each side of the animal\'s solid area, so a near miss stays a miss.', f, 'hitInset', 0, 2, 1),
     knob('Clearance around floating things (px)', 'Extra room kept between the safe path and a mine, jellyfish or fish placed beside it.', f, 'floatClearance', 0, 20, 1),
   );
 
@@ -280,6 +281,7 @@ function buildControls(): void {
   view2.append(
     knob('Width shown (game px)', 'Pixels of world across the screen. Larger is more zoomed out: the animal looks smaller and the player sees further ahead. The open-water maps use 78.', tb, 'view', 78, 220, 1),
     knob('World height (px)', 'Height of the world the tunnel winds through. Screens shorter than this follow the animal up and down.', tb, 'worldHeight', 160, 360, 1),
+    knob('Least look-ahead (seconds)', 'Speed is held down so the player always sees at least this far ahead, whatever the speed settings say. 0 turns the limit off.', tb, 'minLookAhead', 0, 4, 0.1),
     knob('Animal position from the left (px)', 'Further right leaves less time to react.', tb, 'playerX', 8, 70, 1),
   );
   const shape = card('Tunnel shape', mapName);
@@ -292,6 +294,7 @@ function buildControls(): void {
     knob('Speed at start', 'Pixels the tunnel scrolls per step at the start.', m.scroll, 'start', 0.3, 1.4, 0.01),
     knob('Speed at end of ramp', 'Faster travel also flattens the route, because the safe path may only be as steep as the animal can follow.', m.scroll, 'max', 0.3, 1.8, 0.01),
     rangeKnob('Path swing at obstacles (0-1)', 'How far toward a wall the safe path moves to get round an obstacle, as a share of the free space. Higher means bigger dodges.', tb, 'laneSwing', 0, 1, 0.05),
+    knob('Rock graze (px)', 'Brushing rock no deeper than this only slides the animal along. Deeper contact counts as a hit.', tb, 'graze', 0, 6, 1),
     knob('Rock roughness (px)', 'Random bumps on the rock. They only ever cut away from the path, so they never make it harder.', tb, 'roughness', 0, 12, 1),
     knob('Least rock at top and bottom (px)', 'Keeps a strip of rock visible at the edges of the world.', tb, 'rockMin', 4, 40, 1),
     rangeKnob('Distance after a wall piece (px)', 'Room before the next obstacle after a wall with an opening. Each move scales this by its density.', m.spacing, 'afterGap', 30, 240, 1),
@@ -396,7 +399,7 @@ const picker = el('input');
 picker.type = 'file'; picker.accept = '.json,application/json'; picker.hidden = true;
 sendRow.append(who, dl, up, picker);
 dl.addEventListener('click', () => {
-  const proposal = { format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, levels: LEVELS };
+  const proposal = { format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, runs: playRuns, levels: LEVELS };
   const a = el('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(proposal, null, 2)], { type: 'application/json' }));
   a.download = `proposal-${view.map}-${(who.value.trim() || 'tester').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`;
@@ -505,8 +508,8 @@ function drawCurves(): void {
       + [0, 0.5, 1].map((f) => `<text x="${34 + f * 356}" y="126" fill="#9aa6cc" font-size="9" text-anchor="middle">${Math.round(f * far)} px</text>`).join('')
       + line(opens, 0, 230, '#7ddc8a') + line(cors, 0, 230, '#4cc2ff') + line(speeds, 0.2, 1.8, '#f7d51d')
       + `<text x="4" y="14" fill="#7ddc8a" font-size="10">opening</text><text x="4" y="27" fill="#4cc2ff" font-size="10">corridor</text><text x="4" y="40" fill="#f7d51d" font-size="10">speed</text>`;
-    const look = (tn.view - tn.playerX) / speeds[0] / 60;
-    curveNote.textContent = `Opening ${opens[0].toFixed(0)} to ${opens[K].toFixed(0)} px, corridor ${cors[0].toFixed(0)} to ${cors[K].toFixed(0)} px, speed ${speeds[0].toFixed(2)} to ${speeds[K].toFixed(2)} px per step. Steepest safe path: ${Math.round(Math.atan(slopes[0]) * 57.3)} degrees at the start, ${Math.round(Math.atan(slopes[K]) * 57.3)} at the end. The player sees ${look.toFixed(1)} seconds ahead at the start, ${((tn.view - tn.playerX) / speeds[K] / 60).toFixed(1)} at the end.`;
+    const look = (tn.view - tn.playerX - 16) / speeds[0] / 60;
+    curveNote.textContent = `Opening ${opens[0].toFixed(0)} to ${opens[K].toFixed(0)} px, corridor ${cors[0].toFixed(0)} to ${cors[K].toFixed(0)} px, speed ${speeds[0].toFixed(2)} to ${speeds[K].toFixed(2)} px per step. Steepest safe path: ${Math.round(Math.atan(slopes[0]) * 57.3)} degrees at the start, ${Math.round(Math.atan(slopes[K]) * 57.3)} at the end. The player sees ${look.toFixed(1)} seconds ahead at the start, ${((tn.view - tn.playerX - 16) / speeds[K] / 60).toFixed(1)} at the end.`;
     return;
   }
   const gen = generator();
@@ -600,12 +603,14 @@ simBtn.addEventListener('click', runSim);
 /* ---------- test play ---------- */
 
 let playCoins = 0;
+/** Runs played in the test panel this visit; they travel with a proposal so the team can replay them. */
+const playRuns: unknown[] = [];
 const play = new Game(playCanvas, PREVIEW_H, {
   onStart() { playInfo.textContent = 'Left half: swim up. Right half: dive. Keys: W / S or the arrows.'; },
   onScore(s) { playScore.textContent = `Score ${s} · coins ${playCoins} · lives ${play.livesLeft()}`; },
   onCoins(c) { playCoins = c; },
   onLives() { /* shown with the score */ },
-  onGameOver(score, coins) { playInfo.textContent = `Run over: ${score} passed, ${coins} coins. Tap to go again.`; },
+  onGameOver(score, coins) { playRuns.push(play.lastRun()); if (playRuns.length > 20) playRuns.shift(); playInfo.textContent = `Run over: ${score} passed, ${coins} coins. Tap to go again.`; },
 });
 
 function restartPlay(): void {

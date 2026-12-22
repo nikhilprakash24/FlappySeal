@@ -1,7 +1,8 @@
 {
   "fairness": {
     "reach": 0.6,
-    "floatClearance": 8
+    "floatClearance": 8,
+    "hitInset": 1
   },
   "difficulties": {
     "easy": {
@@ -206,7 +207,7 @@
           {
             "move": "squeeze",
             "weight": 0.12,
-            "fromDistance": 400,
+            "fromDistance": 1500,
             "length": [
               120,
               170
@@ -233,7 +234,7 @@
           {
             "move": "teeth",
             "weight": 0.1,
-            "fromDistance": 600,
+            "fromDistance": 2400,
             "length": [
               200,
               280
@@ -252,7 +253,9 @@
             ],
             "obstacles": 0
           }
-        ]
+        ],
+        "graze": 2,
+        "minLookAhead": 1.8
       }
     },
     "trench": {
@@ -427,7 +430,7 @@
           {
             "move": "squeeze",
             "weight": 0.12,
-            "fromDistance": 400,
+            "fromDistance": 1500,
             "length": [
               120,
               170
@@ -454,7 +457,7 @@
           {
             "move": "teeth",
             "weight": 0.1,
-            "fromDistance": 600,
+            "fromDistance": 2400,
             "length": [
               200,
               280
@@ -473,7 +476,9 @@
             ],
             "obstacles": 0
           }
-        ]
+        ],
+        "graze": 2,
+        "minLookAhead": 1.8
       }
     },
     "reef": {

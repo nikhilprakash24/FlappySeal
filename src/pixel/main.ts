@@ -25,6 +25,10 @@ const ANIMALS: { id: AnimalId; name: string; blurb: string; size: string; level:
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
 const pad = (n: number): string => String(n).padStart(4, '0');
+/** Names come from the tuning file, which a tester's proposal can replace, so they are never trusted as HTML. */
+const esc = (s: string): string => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const RUNS_KEY = 'flappyseal_px_runs';
+const savedRuns = (): unknown[] => { try { return JSON.parse(read(RUNS_KEY) ?? '[]') as unknown[]; } catch { return []; } };
 
 const state = {
   screen: 'menu' as 'menu' | 'animals' | 'play' | 'over',
@@ -37,6 +41,9 @@ const state = {
   coins: 0,
   started: false,
   newBest: false,
+  overAt: 0,
+  seed: 0,
+  flagged: false,
 };
 const unlocked = (id: AnimalId): boolean => state.best >= UNLOCK_AT[id];
 if (!unlocked(state.animal)) state.animal = 'seal';
@@ -95,6 +102,11 @@ function boot(): void {
       if (state.newBest) { state.best = n; write(KEY.best, String(n)); }
       if (coins > 0) { state.bank += coins; write(KEY.bank, String(state.bank)); }
       state.screen = 'over';
+      state.overAt = performance.now();
+      state.flagged = false;
+      const run = game.lastRun();
+      state.seed = run.seed;
+      write(RUNS_KEY, JSON.stringify([...savedRuns(), { ...run, at: new Date().toISOString(), unfair: false }].slice(-20)));
       render();
     },
   });
@@ -140,12 +152,12 @@ function boot(): void {
       <div class="grow"></div>
       <div class="stack">
         <div class="vbox" style="gap:6px">
-          <p class="small">MAP: <span class="gold">${LEVELS.maps[state.map].name}</span></p>
-          <div class="maprow">${mapIds().map((m) => `<button class="nes-btn ${state.map === m ? 'is-success' : ''}" data-act="map" data-id="${m}">${LEVELS.maps[m].short}</button>`).join('')}</div>
+          <p class="small">MAP: <span class="gold">${esc(LEVELS.maps[state.map].name)}</span></p>
+          <div class="maprow">${mapIds().map((m) => `<button class="nes-btn ${state.map === m ? 'is-success' : ''}" data-act="map" data-id="${esc(m)}">${esc(LEVELS.maps[m].short)}</button>`).join('')}</div>
         </div>
         <div class="vbox" style="gap:6px">
           <p class="small">DIFFICULTY</p>
-          <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${d}">${LEVELS.difficulties[d].name}</button>`).join('')}</div>
+          <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${esc(d)}">${esc(LEVELS.difficulties[d].name)}</button>`).join('')}</div>
         </div>
         <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
         <button class="nes-btn is-warning" data-act="animals">CHOOSE ANIMAL</button>
@@ -196,7 +208,7 @@ function boot(): void {
     over: (): string => {
       const next = ANIMALS.find((a) => !unlocked(a.id));
       return `<div class="screen">
-      <div class="vbox center" style="margin-top:14px;gap:10px"><h1 style="text-shadow:4px 4px 0 #e76e55">GAME<br>OVER</h1><p class="small">${LEVELS.maps[state.map].name} · ${LEVELS.difficulties[state.difficulty].name}</p></div>
+      <div class="vbox center" style="margin-top:14px;gap:10px"><h1 style="text-shadow:4px 4px 0 #e76e55">GAME<br>OVER</h1><p class="small">${esc(LEVELS.maps[state.map].name)} · ${esc(LEVELS.difficulties[state.difficulty].name)}</p><p class="small">RUN ${state.seed}</p></div>
       <div class="nes-container is-dark is-rounded vbox center" style="gap:10px;padding:18px 12px">
         <p class="small">SCORE</p><div class="score">${pad(state.score)}</div>
         <p>HI-SCORE ${pad(state.best)}</p>
@@ -213,6 +225,8 @@ function boot(): void {
       <div class="grow"></div>
       <div class="stack">
         <button class="nes-btn is-primary lg" data-act="play">PLAY AGAIN</button>
+        <p class="small center" style="text-align:center">OR TAP ANYWHERE</p>
+        <button class="nes-btn ${state.flagged ? 'is-disabled' : 'is-error'}" data-act="unfair">${state.flagged ? 'MARKED. THANKS' : 'THAT FELT UNFAIR'}</button>
         <div class="pair"><button class="nes-btn" data-act="animals">ANIMALS</button><button class="nes-btn" data-act="menu">MENU</button></div>
       </div>
     </div>`;
@@ -226,6 +240,11 @@ function boot(): void {
   const act = (name: string, id?: string): void => {
     if (name === 'play') return play();
     if (name === 'pause') game.setPaused(!game.isPaused());
+    if (name === 'unfair' && !state.flagged) {
+      state.flagged = true;
+      const runs = savedRuns() as { unfair: boolean }[];
+      if (runs.length) { runs[runs.length - 1].unfair = true; write(RUNS_KEY, JSON.stringify(runs)); }
+    }
     if (name === 'menu' || name === 'animals') { game.stop(); state.screen = name; }
     if (name === 'map' && id) { state.map = id; write(KEY.map, id); measure(); game.resize(H, id); applyLayout(); }
     if (name === 'difficulty' && id) { state.difficulty = id; write(KEY.difficulty, id); }
@@ -233,13 +252,14 @@ function boot(): void {
     render();
   };
 
-  stage.addEventListener('pointerdown', (e) => {
-    const target = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
+  // taps count anywhere on the screen, not only on the picture: left half swims up, right half dives
+  window.addEventListener('pointerdown', (e) => {
+    const target = (e.target as HTMLElement).closest?.('[data-act]') as HTMLElement | null;
     if (target) { e.preventDefault(); act(target.dataset.act!, target.dataset.id); return; }
+    if (state.screen === 'over' && performance.now() - state.overAt > 450) { e.preventDefault(); play(); return; }
     if (state.screen !== 'play') return;
     e.preventDefault();
-    const box = stage.getBoundingClientRect();
-    game.tap(e.clientX < box.left + box.width / 2 ? 'up' : 'down');
+    game.tap(e.clientX < window.innerWidth / 2 ? 'up' : 'down');
   });
 
   window.addEventListener('keydown', (e) => {

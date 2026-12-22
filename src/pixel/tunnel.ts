@@ -84,7 +84,13 @@ export class TunnelGen<T extends Solid> {
 
   /** 0 at the start of a run, 1 once the run has covered `rampDistance`. */
   progress(dist: number): number { return clamp(dist / Math.max(1, this.t.rampDistance), 0, 1); }
-  speedAt(dist: number): number { const s = this.o.map.scroll; return lerp(s.start, s.max, this.progress(dist)) * this.o.diff.speed; }
+  speedAt(dist: number): number {
+    const s = this.o.map.scroll;
+    const v = lerp(s.start, s.max, this.progress(dist)) * this.o.diff.speed;
+    // 16 is the widest animal: what counts is the water visible ahead of its nose
+    const cap = this.t.minLookAhead ? (this.t.view - this.t.playerX - 16) / (60 * this.t.minLookAhead) : Infinity;
+    return Math.min(v, cap);
+  }
   /** Height of the corridor that is always kept clear around the lane. */
   corridorAt(dist: number): number {
     const g = this.o.map.gap;
@@ -285,9 +291,18 @@ export class TunnelGen<T extends Solid> {
       const below = laneHi + C / 2 + clear + up;
       // a still piece may sit partly in the rock; one that swims must stay in open water the whole way
       const slack = charge > 0 ? 0 : 0.6;
+      // No trap slots: if the water left on the far side of the piece is too small to be safe but big enough to
+      // tempt, a still piece is pushed into the rock to shut it, and a swimming piece is not placed there.
+      const tempting = (gap: number): boolean => gap > this.o.hitH && gap < C;
       const options: number[] = [];
-      if (above - up * (1 - slack) >= roof + 1) options.push(above);
-      if (below + down * (1 - slack) <= ground - 1) options.push(below);
+      if (above - up * (1 - slack) >= roof + 1) {
+        if (!tempting(above - up - roof)) options.push(above);
+        else if (charge === 0) options.push(Math.min(above, roof + up * 0.5));
+      }
+      if (below + down * (1 - slack) <= ground - 1) {
+        if (!tempting(ground - below - down)) options.push(below);
+        else if (charge === 0) options.push(Math.max(below, ground - down * 0.5));
+      }
       if (options.length) {
         const y = options[Math.floor(this.o.rnd() * options.length)];
         obstacle = this.o.make({ piece: entry.piece, entry, gapTop: 0, gapBottom: 0, y, seed });

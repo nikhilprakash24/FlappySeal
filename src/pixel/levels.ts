@@ -51,6 +51,10 @@ export interface TunnelConfig {
   view: number;
   worldHeight: number;
   playerX: number;
+  /** Rock contact shallower than this many pixels only slides the animal along; deeper contact counts as a hit. */
+  graze?: number;
+  /** The run never scrolls so fast that the player sees less than this many seconds ahead. */
+  minLookAhead?: number;
   /** "hurt": touching rock costs a life. "bounce": rock only pushes back. */
   walls: 'hurt' | 'bounce';
   /** Distance over which speed, corridor and opening move from their start to their end values. */
@@ -97,7 +101,8 @@ export interface Difficulty {
 }
 
 export interface LevelFile {
-  fairness: { reach: number; floatClearance: number };
+  /** `hitInset`: pixels shaved off each side of the animal's solid area on tunnel maps, so near misses stay misses. */
+  fairness: { reach: number; floatClearance: number; hitInset?: number };
   difficulties: Record<string, Difficulty>;
   maps: Record<string, MapConfig>;
 }

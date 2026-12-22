@@ -219,6 +219,8 @@ export class Game {
   private tun: TunnelGen<Obstacle> | null = null;
   private camY = 0;
   private passed = 0;
+  private tick = 0;
+  private run = { seed: 0, animal: '', map: '', difficulty: '', taps: [] as [number, number][] };
   private ctx: Ctx;
   private events: GameEvents;
   private state: State = 'over';
@@ -285,6 +287,8 @@ export class Game {
     this.y = Math.round(this.H * 0.4);
     this.passed = 0;
     this.camY = 0;
+    this.tick = 0;
+    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', taps: [] };
     if (this.tun) {
       this.tun.ensure(this.W + 200);
       this.y = this.tun.lane[this.px] - this.art.h / 2;
@@ -339,7 +343,13 @@ export class Game {
       this.events.onStart();
     }
     if (this.state !== 'playing') return;
+    this.run.taps.push([this.tick, dir === 'up' ? 1 : 0]);
     this.vy = dir === 'up' ? -this.phys.up : this.phys.down;
+  }
+
+  /** Everything needed to play the last run again exactly: the seed and each tap with the step it landed on. */
+  lastRun(): { seed: number; animal: string; map: string; difficulty: string; taps: [number, number][]; steps: number; score: number; distance: number; endedBy: string } {
+    return { ...this.run, steps: this.tick, score: this.score, distance: Math.round(this.scroll), endedBy: this.lastHit };
   }
 
   /** Snapshot for automated play-testing. */
@@ -417,6 +427,7 @@ export class Game {
     }
     if (this.state !== 'playing') return;
 
+    this.tick++;
     const v = this.speed = tun.speedAt(this.scroll);
     this.vy = Math.max(-this.phys.maxV, Math.min(this.phys.maxV, (this.vy + this.phys.gravity) * BASE.drag));
     this.y += this.vy;
@@ -435,20 +446,25 @@ export class Game {
     }
     if (this.mercy > 0) this.mercy--;
 
-    const me: Rect = { x: PX + this.art.hit.x, y: this.y + this.art.hit.y, w: this.art.hit.w, h: this.art.hit.h };
+    const inset = Math.max(0, Math.min(2, LEVELS.fairness.hitInset ?? 0));
+    const me: Rect = { x: PX + this.art.hit.x + inset, y: this.y + this.art.hit.y + inset, w: this.art.hit.w - inset * 2, h: this.art.hit.h - inset * 2 };
     let roof = 0;
     let ground = t.worldHeight;
     for (let wx = col(me.x); wx <= col(me.x + me.w); wx++) { roof = Math.max(roof, tun.ceil[wx] ?? 0); ground = Math.min(ground, tun.floor[wx] ?? t.worldHeight); }
     let wall = '';
-    if (me.y < roof) wall = 'roof';
-    else if (me.y + me.h > ground) wall = 'floor';
+    let depth = 0;
+    if (me.y < roof) { wall = 'roof'; depth = roof - me.y; }
+    else if (me.y + me.h > ground) { wall = 'floor'; depth = me.y + me.h - ground; }
+    const grazed = wall !== '' && depth <= (t.graze ?? 0);
     if (wall) {
       // never leave the animal inside rock, whatever the hit costs
-      this.y = Math.max(roof - this.art.hit.y + 1, Math.min(ground - this.art.hit.y - this.art.hit.h - 1, this.y));
-      this.vy = wall === 'roof' ? this.phys.down * 0.45 : -this.phys.up * 0.6;
-      me.y = this.y + this.art.hit.y;
+      this.y = Math.max(roof - this.art.hit.y - inset + 1, Math.min(ground - this.art.hit.y - this.art.hit.h + inset - 1, this.y));
+      // a graze slides along the rock; a real hit bounces off it
+      if (grazed) this.vy = wall === 'roof' ? Math.max(0, this.vy) : Math.min(0, this.vy);
+      else this.vy = wall === 'roof' ? this.phys.down * 0.45 : -this.phys.up * 0.6;
+      me.y = this.y + this.art.hit.y + inset;
     }
-    let hit = wall && t.walls === 'hurt' ? wall : '';
+    let hit = wall && !grazed && t.walls === 'hurt' ? wall : '';
     for (const o of this.obstacles) {
       o.x -= v;
       o.update?.(o, PX + this.art.w);
@@ -525,6 +541,7 @@ export class Game {
   step(): void {
     this.t += STEP;
     if (this.tun) { this.stepTunnel(); return; }
+    if (this.state === 'playing') this.tick++;
     if (this.state === 'ready') {
       this.scroll += 0.25;
       this.y = Math.round(this.H * 0.4) + Math.sin(this.t * 3) * 2;
