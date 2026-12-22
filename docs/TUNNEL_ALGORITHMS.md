@@ -56,7 +56,7 @@ The `tunnel` block:
 | `rockMin` | Least rock kept at the top and bottom of the world. | 12 |
 | `roughness` | Size of the outward bumps on the rock. | 4 |
 | `laneSwing` | How far toward a wall the lane swings at an obstacle (share of free space). | 0.3 to 0.9 |
-| `score.pxPerPoint`, `score.perObstacle` | Scoring. | 50, 1 |
+| `score.pxPerPoint`, `score.perObstacle` | Scoring. Distance only since the first council review. | 50, 0 |
 | `moves[]` | The move table, below. | |
 
 A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `dir` (`up`/`down`), `wave`, `wavelength`, `open`, `squeeze`, `teeth`, `toothGap`, `toothWidth`, `obstacles`. Moves are only data: a new move is a new row, no code.
