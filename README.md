@@ -2,6 +2,8 @@
 
 An underwater twist on Flappy Bird featuring a seal with dual-control mechanics.
 
+**[Play version 1](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md) · [Changelog](CHANGELOG.md) · [Releasing](docs/RELEASING.md)
+
 ## Game Concept
 
 - **Theme**: Underwater environment
@@ -25,7 +27,7 @@ own dives, levelling, and hatches that lead to bonus grottoes. The Phaser versio
 | [Improvements](docs/IMPROVEMENTS.md) | Grottoes, and two proposals |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |
 
-`npm install --legacy-peer-deps`, then `npm run dev`. The tuning board is at `/tune.html`.
+`npm install`, then `npm run dev`. The tuning board is at `/tune.html`.
 
 ## Tech Stack
 
@@ -47,7 +49,7 @@ own dives, levelling, and hatches that lead to bonus grottoes. The Phaser versio
 
 ## Project Status
 
-🚧 In Development - Initial Setup Phase
+Version 1.0.0 is out for testers.
 
 ## Quick Start
 
@@ -55,15 +57,3 @@ own dives, levelling, and hatches that lead to bonus grottoes. The Phaser versio
 npm install
 npm run dev
 ```
-
-## Roadmap
-
-- [ ] Initial project setup
-- [ ] Hello World demo
-- [ ] Basic game mechanics
-- [ ] Underwater graphics and animations
-- [ ] Obstacle system
-- [ ] Scoring system
-- [ ] Sound effects and music
-- [ ] Mobile conversion
-- [ ] App store deployment

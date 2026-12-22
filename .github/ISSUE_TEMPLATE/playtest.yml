@@ -1,0 +1,19 @@
+name: Playtest report
+description: Something broke, felt wrong, or felt great
+labels: [playtest]
+body:
+  - type: input
+    id: version
+    attributes: { label: Version, description: Shown at the bottom of the menu, placeholder: V1.0.0 }
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes: { label: Phone or computer, and browser, placeholder: "iPhone 15, Safari" }
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes: { label: "Map, animal and difficulty", placeholder: "Sea Cave, Seal, Normal" }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: A screenshot helps }
+    validations: { required: true }

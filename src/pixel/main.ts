@@ -13,6 +13,8 @@ import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride } from './levels';
 import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
 
+declare const __APP_VERSION__: string;   // from package.json, set in vite.config.ts
+
 const UI_SCALE = 5;                    // the screens are laid out for 5 screen pixels per game pixel
 const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character', map: 'flappyseal_px_map', difficulty: 'flappyseal_px_difficulty', bank: 'flappyseal_px_coins' };
 
@@ -181,6 +183,7 @@ function boot(): void {
         </div>
         <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
         <button class="nes-btn is-warning" data-act="animals">CHOOSE ANIMAL</button>
+        <p class="small center" style="opacity:.7">V${__APP_VERSION__}</p>
       </div>
     </div>`,
 
