@@ -107,8 +107,11 @@ export interface MapConfig {
 }
 
 export interface PortalConfig {
-  /** Each door is met once per run, in this order. `at` is the distance at which it may appear. */
-  doors: { area: string; at: Range }[];
+  /** Where they may lead. Each one picks at random, never the same area twice running. Empty turns portals off. */
+  areas: string[];
+  /** Distance to the first one, and from each one to the next. They keep coming for the whole run. */
+  first: Range;
+  every: Range;
   /** Pixels swum in the area before coming back. */
   length: number;
   /** Pixels further on that the animal comes out. 0, 0 is where it went in. Tunnel maps only. */
@@ -169,6 +172,11 @@ export interface LevelFile {
 
 const OVERRIDE_KEY = 'flappyseal_px_levels_override';
 
+/** Saved settings over the shipped ones, so a file from before a map or field existed still works. */
+export function mergeLevels(base: LevelFile, mine: LevelFile): LevelFile {
+  return { ...base, ...mine, feel: { ...base.feel, ...mine.feel }, maps: { ...base.maps, ...Object.fromEntries(Object.entries(mine.maps).map(([id, m]) => [id, { ...base.maps[id], ...m, portals: m.portals?.areas ? m.portals : base.maps[id]?.portals }])) }, grottoes: { ...base.grottoes, ...mine.grottoes } };
+}
+
 function load(): LevelFile {
   try {
     const saved = localStorage.getItem(OVERRIDE_KEY);
@@ -176,7 +184,7 @@ function load(): LevelFile {
       // settings saved before a field, map or grotto existed keep working: the shipped ones fill the holes
       const base = JSON.parse(JSON.stringify(raw)) as LevelFile;
       const mine = JSON.parse(saved) as LevelFile;
-      return { ...base, ...mine, feel: { ...base.feel, ...mine.feel }, maps: { ...base.maps, ...Object.fromEntries(Object.entries(mine.maps).map(([id, m]) => [id, { ...base.maps[id], ...m }])) }, grottoes: { ...base.grottoes, ...mine.grottoes } };
+      return mergeLevels(base, mine);
     }
   } catch { /* no storage, or a bad override: fall back to the shipped file */ }
   return JSON.parse(JSON.stringify(raw)) as LevelFile;
@@ -225,10 +233,10 @@ export function levelProblems(knownPieces: string[], knownThemes: string[], file
       if (!g?.tunnel) out.push(`${id}: unknown grotto "${m.grotto.id}"`);
       else if (!m.tunnel) out.push(`${id}: only tunnel maps can have a grotto under a hatch`);
     }
-    m.portals?.doors.forEach((d, i, all) => {
-      if (!file.grottoes[d.area]?.tunnel) out.push(`${id}: portal ${i + 1} leads to unknown area "${d.area}"`);
-      if (d.at[0] > d.at[1] || (i > 0 && d.at[0] < all[i - 1].at[1])) out.push(`${id}: portal ${i + 1} must come after the one before it`);
-    });
+    if (m.portals) {
+      for (const a of m.portals.areas) if (!file.grottoes[a]?.tunnel) out.push(`${id}: a portal leads to unknown area "${a}"`);
+      if (m.portals.every[0] < 300) out.push(`${id}: portals need at least 300 px between them`);
+    }
     for (const mv of m.tunnel?.moves ?? []) {
       if (mv.hatch && !m.grotto) out.push(`${id}: move "${mv.move}" has a hatch but the map names no grotto`);
       if (mv.flow && Math.max(...mv.flow.map(Math.abs)) > file.feel.gravity * 0.6 + 1e-9) out.push(`${id}: move "${mv.move}" has a flow stronger than 0.6 of gravity`);

@@ -13,7 +13,7 @@
 
 import { LEVELS, type Difficulty, type MapConfig, type MoveEntry, type PieceEntry, type Range, type TunnelConfig } from './levels';
 
-import type { Door } from './treasure';
+import { nextDoor, type Door } from './treasure';
 
 export interface Box { x: number; y: number; w: number; h: number }
 /** The least the generator needs to know about an obstacle: its width and where it is solid over time. */
@@ -135,13 +135,10 @@ export class TunnelGen<T extends Solid> {
     return pool[pool.length - 1].entry;
   }
 
-  /** The next portal, if this stretch has reached it. Uses the hash, so portals do not disturb the other draws. */
+  /** The next portal, if this stretch has reached it. */
   private doorDue(x: number): { area: string; side: 1 | -1 } | null {
-    const k = this.doors.length;
-    const d = this.o.map.portals?.doors[k];
-    if (!d) return null;
-    const roll = hash(this.seed + 977 * (k + 1));
-    return x >= lerp(d.at[0], d.at[1], (roll % 1000) / 1000) ? { area: d.area, side: roll & 1024 ? 1 : -1 } : null;
+    const d = nextDoor(this.o.map.portals, this.seed, this.doors);
+    return d && x >= d.at ? d : null;
   }
 
   /** Makes sure the tunnel exists up to world column `until`. */

@@ -14,25 +14,36 @@ const make = (map: string, animal = 'seal', seed = 1, diff = 'easy'): Game => {
 const tunnels = mapIds().filter((id) => LEVELS.maps[id].tunnel);
 
 describe('portals, bricks and doubloons', () => {
-  it('every map has three portals to three different areas, none of them its own look', () => {
+  it('portals keep coming for the whole run, vary, and never repeat an area back to back', () => {
+    expect(levelProblems(Object.keys(PIECES), Object.keys(THEMES))).toEqual([]);
     for (const id of mapIds()) {
       const m = LEVELS.maps[id];
-      const areas = m.portals!.doors.map((d) => d.area);
-      expect(new Set(areas).size, id).toBe(3);
-      for (const a of areas) expect(LEVELS.grottoes[a].theme).not.toBe(m.theme);
+      expect(m.portals!.areas.length).toBeGreaterThanOrEqual(3);
+      for (const a of m.portals!.areas) expect(LEVELS.grottoes[a].theme).not.toBe(m.theme);
     }
-    expect(levelProblems(Object.keys(PIECES), Object.keys(THEMES))).toEqual([]);
+    const orders = new Set<string>();
+    for (let seed = 1; seed <= 10; seed++) {
+      const gen = makeTunnel(LEVELS.maps.cave, LEVELS.difficulties.normal, 'seal', seed);
+      gen.ensure(20000);
+      const areas = gen.doors.map((d) => d.area);
+      expect(areas.length).toBeGreaterThan(10);
+      expect(new Set(areas).size).toBeGreaterThan(3);
+      areas.forEach((a, i) => { if (i) expect(a).not.toBe(areas[i - 1]); });
+      orders.add(areas.slice(0, 4).join());
+    }
+    expect(orders.size).toBeGreaterThan(6);
   });
 
   it('tunnel portals stand clear of rock, off the safe path, and appear when they should', () => {
     for (const id of tunnels) for (const animal of ['otter', 'seal', 'walrus']) for (const d of difficultyIds()) for (let seed = 1; seed <= 6; seed++) {
       const gen = makeTunnel(LEVELS.maps[id], LEVELS.difficulties[d], animal, seed);
       gen.ensure(6000);
-      expect(gen.doors.length).toBe(3);
+      expect(gen.doors.length).toBeGreaterThan(2);
+      const { first, every } = LEVELS.maps[id].portals!;
       gen.doors.forEach((door, i) => {
-        const at = LEVELS.maps[id].portals!.doors[i].at;
-        expect(door.x).toBeGreaterThan(at[0]);
-        expect(door.x).toBeLessThan(at[1] + 700);
+        const since = door.x - (i ? gen.doors[i - 1].x : 0);
+        expect(since).toBeGreaterThan(i ? every[0] : first[0]);
+        expect(since).toBeLessThan((i ? every[1] : first[1]) + 700);
         for (let x = door.x; x < door.x + 6; x++) { expect(gen.ceil[x]).toBeLessThanOrEqual(door.y - 12); expect(gen.floor[x]).toBeGreaterThanOrEqual(door.y + 12); }
         expect(Math.abs(door.y - gen.lane[door.x])).toBeGreaterThan(9 + 3);      // the mouth never sits across the safe path
       });

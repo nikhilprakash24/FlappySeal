@@ -192,11 +192,11 @@ Coins collected are added to a running total kept on the device.
 | `angelfish` | float | `count` fish in the group, `bob`, `bobSpeed`, `charge`. |
 | `ruins` | wall | Broken column above and below the opening. |
 
-## Pieces added with the six new maps
+## Tunnel map pieces
 
 | Piece | Kind | Parameters |
 | --- | --- | --- |
-| `mossRock`, `crystalShard`, `emberRock` | float | `size` half-width in pixels |
+| `boulder`, `basaltBoulder`, `iceChunk`, `mossRock`, `crystalShard`, `emberRock` | float | `size` half-width in pixels |
 | `barrel`, `urchin` | float | `bob`, `bobSpeed` |
 | `kelpGate`, `crystalGate` | wall | |
 
