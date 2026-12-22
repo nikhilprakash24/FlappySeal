@@ -24,6 +24,8 @@ export interface PieceEntry {
 export interface MoveEntry {
   move: string;
   weight: number;
+  /** How much the move asks of the player: 0 a rest, 1 ordinary, 2 a peak. Worked out from the move's fields when left out. */
+  demand?: number;
   /** Earliest distance, in pixels travelled, at which this move may appear. */
   fromDistance?: number;
   /** Length of the stretch in pixels. */
@@ -64,6 +66,8 @@ export interface TunnelConfig {
   playerX: number;
   /** The run never scrolls so fast that the player sees less than this many seconds ahead. */
   minLookAhead?: number;
+  /** Rests and peaks. `restEvery`: pixels between rest stretches (0 for none). `restLength`: how long a rest is. `breather`: obstacle multiplier for the stretch after a peak. Leave the block out for plain weighted picks. */
+  pacing?: { restEvery: number; restLength: Range; breather: number };
   /** "hurt": touching rock costs a life. "bounce": rock only pushes back. */
   walls: 'hurt' | 'bounce';
   /** Distance over which speed, corridor and opening move from their start to their end values. */

@@ -39,6 +39,18 @@ const smooth = (u: number): number => u * u * (3 - 2 * u);
 /** Triangle wave: 0 at 0, 1 at a quarter, -1 at three quarters. */
 const tri = (u: number): number => 1 - 4 * Math.abs(((((u + 0.25) % 1) + 1) % 1) - 0.5);
 
+/** A small seeded random stream. */
+const stream = (seed: number): (() => number) => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
 const hash = (n: number): number => {
   let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
   x ^= x >>> 13;
@@ -80,6 +92,12 @@ export class TunnelGen<T extends Solid> {
   private laneNow: number;
   private nextObstacle: number;
   private readonly seed: number;
+  private readonly rShape: () => number;
+  private readonly rObs: () => number;
+  private readonly rCoin: () => number;
+  private lastRest = 0;
+  private prevMove = '';
+  private prevDemand = 0;
 
   constructor(private o: TunnelOptions<T>) {
     if (!o.map.tunnel) throw new Error('map has no tunnel settings');
@@ -89,6 +107,17 @@ export class TunnelGen<T extends Solid> {
     this.laneNow = this.mid;
     this.nextObstacle = this.t.view + 50;
     this.seed = (o.rnd() * 2 ** 32) >>> 0;
+    // Three separate streams, so changing coins never moves rock, and changing obstacles never moves either.
+    this.rShape = stream(this.seed ^ 0x51ed270b);
+    this.rObs = stream(this.seed ^ 0x2545f491);
+    this.rCoin = stream(this.seed ^ 0x9e3779b1);
+  }
+
+  /** How much a move asks of the player: 0 a rest, 1 ordinary, 2 a peak. Set `demand` on a move to override. */
+  demandOf(m: MoveEntry): number {
+    if (m.demand !== undefined) return m.demand;
+    if (m.squeeze || m.teeth || m.zigzag) return 2;
+    return (m.obstacles ?? 1) === 0 && !m.flow && !m.wave && !m.ledges ? 0 : 1;
   }
 
   /** 0 at the start of a run, 1 once the run has covered `rampDistance`. */
@@ -110,7 +139,7 @@ export class TunnelGen<T extends Solid> {
   /** Steepest the lane may run, in pixels of height per pixel of travel. */
   slopeAt(dist: number): number { return (LEVELS.fairness.reach * this.o.climb) / this.speedAt(dist); }
 
-  private range(r: Range): number { return r[0] + (r[1] - r[0]) * this.o.rnd(); }
+  private range(r: Range, rnd: () => number = this.rShape): number { return r[0] + (r[1] - r[0]) * rnd(); }
 
   /** Each move's share at a given distance, after `fromDistance`. */
   moveShares(dist: number): { entry: MoveEntry; share: number }[] {
@@ -129,8 +158,8 @@ export class TunnelGen<T extends Solid> {
     return pool.map((e) => ({ entry: e.entry, share: e.w / total }));
   }
 
-  private pick<E>(pool: { entry: E; share: number }[]): E {
-    let roll = this.o.rnd();
+  private pick<E>(pool: { entry: E; share: number }[], rnd: () => number = this.rShape): E {
+    let roll = rnd();
     for (const e of pool) { roll -= e.share; if (roll <= 0) return e.entry; }
     return pool[pool.length - 1].entry;
   }
@@ -139,6 +168,25 @@ export class TunnelGen<T extends Solid> {
   private doorDue(x: number): { area: string; side: 1 | -1 } | null {
     const d = nextDoor(this.o.map.portals, this.seed, this.doors);
     return d && x >= d.at ? d : null;
+  }
+
+  /**
+   * Chooses the next move with pacing in mind: a rest stretch every `pacing.restEvery` pixels,
+   * never two peaks in a row, and never the same move twice running when there is another to pick.
+   */
+  private nextMove(x0: number): MoveEntry {
+    const pc = this.t.pacing;
+    if (pc && pc.restEvery > 0 && x0 - this.lastRest >= pc.restEvery) {
+      this.lastRest = x0;
+      return { move: 'rest', weight: 1, length: pc.restLength, drift: [0, 10], open: [1.1, 1.2], obstacles: 0, demand: 0 };
+    }
+    const all = this.moveShares(x0);
+    if (!pc) return this.pick(all);
+    let pool = all.filter((e) => e.entry.move !== this.prevMove);
+    if (this.prevDemand >= 2) { const calm = pool.filter((e) => this.demandOf(e.entry) < 2); if (calm.length) pool = calm; }
+    if (!pool.length) pool = all;
+    const total = pool.reduce((sum, e) => sum + e.share, 0) || 1;
+    return this.pick(pool.map((e) => ({ entry: e.entry, share: e.share / total })));
   }
 
   /** Makes sure the tunnel exists up to world column `until`. */
@@ -154,7 +202,10 @@ export class TunnelGen<T extends Solid> {
     const mv: MoveEntry = first
       ? { move: 'start', weight: 1, length: [t.view + 30, t.view + 30], obstacles: 0 }
       : door ? { move: 'portal', weight: 1, length: [240, 240], open: [1.1, 1.1], obstacles: 0 }
-      : this.pick(this.moveShares(x0));
+      : this.nextMove(x0);
+    // after a peak the next stretch is a breather: the same move, with fewer obstacles
+    const breather = !first && !door && this.prevDemand >= 2 ? (t.pacing?.breather ?? 1) : 1;
+    if (!first && !door) { this.prevDemand = mv.move === 'rest' ? 0 : this.demandOf(mv); if (mv.move !== 'rest') this.prevMove = mv.move; }
     const len = Math.max(40, Math.round(this.range(mv.length ?? [140, 220])));
     this.log.push({ x: x0, move: mv.move });
 
@@ -169,7 +220,7 @@ export class TunnelGen<T extends Solid> {
     // where the middle of the tunnel ends up; a drift that would leave the world turns the other way
     const drift = this.range(mv.drift ?? [0, 0]);
     const room = (d: number): number => Math.abs(clamp(this.mid + d, rock + open1 / 2, H - rock - open1 / 2) - this.mid);
-    const dir = mv.dir === 'up' ? -1 : mv.dir === 'down' ? 1 : this.o.rnd() < 0.5 ? -1 : 1;
+    const dir = mv.dir === 'up' ? -1 : mv.dir === 'down' ? 1 : this.rShape() < 0.5 ? -1 : 1;
     const signed = room(drift * dir) >= room(-drift * dir) ? drift * dir : -drift * dir;
     const mid1 = clamp(this.mid + signed, rock + open1 / 2, H - rock - open1 / 2);
 
@@ -201,24 +252,24 @@ export class TunnelGen<T extends Solid> {
     interface Stop { i: number; entry?: PieceEntry; off: number }
     const stops: Stop[] = [];
     const knots: { i: number; off: number }[] = [{ i: 0, off: this.offset }];
-    const density = mv.obstacles ?? 1;
+    const density = (mv.obstacles ?? 1) * breather;
     if (density > 0) {
       while (this.nextObstacle < x0 + len - 60) {
         const i = Math.max(0, Math.round(this.nextObstacle - x0));
-        const entry = this.pick(this.pieceShares(this.n + stops.length));
-        const side = this.o.rnd() < 0.5 ? -1 : 1;
-        const off = side * this.range(t.laneSwing) * Math.max(0, (opens[i] - C) / 2);
+        const entry = this.pick(this.pieceShares(this.n + stops.length), this.rObs);
+        const side = this.rObs() < 0.5 ? -1 : 1;
+        const off = side * this.range(t.laneSwing, this.rObs) * Math.max(0, (opens[i] - C) / 2);
         stops.push({ i, entry, off });
         knots.push({ i: i - 12, off }, { i: i + 46, off });
         const spacing = this.o.map.spacing;
-        this.nextObstacle += (this.range(this.o.layoutOf(entry.piece) === 'gap' ? spacing.afterGap : spacing.afterFloat) * this.o.diff.spacing) / density;
+        this.nextObstacle += (this.range(this.o.layoutOf(entry.piece) === 'gap' ? spacing.afterGap : spacing.afterFloat, this.rObs) * this.o.diff.spacing) / density;
       }
     } else {
       this.nextObstacle = Math.max(this.nextObstacle, x0 + len + 24);
     }
     if (mv.teeth) {
       let i = 30;
-      let fromRoof = this.o.rnd() < 0.5;
+      let fromRoof = this.rShape() < 0.5;
       while (i < len - 30) {
         const hw = Math.round(this.range(mv.toothWidth ?? [10, 16]));
         const free = Math.max(0, opens[i] - C * 1.1);
@@ -323,7 +374,7 @@ export class TunnelGen<T extends Solid> {
   private place(x: number, entry: PieceEntry, C: number): void {
     const t = this.t;
     const H = t.worldHeight;
-    const seed = (this.o.rnd() * 2 ** 32) >>> 0;
+    const seed = (this.rObs() * 2 ** 32) >>> 0;
     const layout = this.o.layoutOf(entry.piece);
     const probe = this.o.make({ piece: entry.piece, entry, gapTop: H / 2 - 20, gapBottom: H / 2 + 20, y: H / 2, seed });
 
@@ -368,7 +419,7 @@ export class TunnelGen<T extends Solid> {
         else if (charge === 0) options.push(Math.max(below, ground - down * 0.5));
       }
       if (options.length) {
-        const y = options[Math.floor(this.o.rnd() * options.length)];
+        const y = options[Math.floor(this.rObs() * options.length)];
         obstacle = this.o.make({ piece: entry.piece, entry, gapTop: 0, gapBottom: 0, y, seed });
       }
     }
@@ -377,9 +428,9 @@ export class TunnelGen<T extends Solid> {
     this.spawns.push({ x, piece: entry.piece, obstacle, lane: (laneLo + laneHi) / 2 });
 
     const coins = this.o.map.coins;
-    if (this.n > (coins.from ?? 0) && this.o.rnd() < coins.chance) {
-      const count = Math.round(this.range(coins.count));
-      const stray = this.range(coins.risk) * 22 * (this.o.rnd() < 0.5 ? -1 : 1);
+    if (this.n > (coins.from ?? 0) && this.rCoin() < coins.chance) {
+      const count = Math.round(this.range(coins.count, this.rCoin));
+      const stray = this.range(coins.risk, this.rCoin) * 22 * (this.rCoin() < 0.5 ? -1 : 1);
       const start = x + obstacle.w + 10;
       for (let i = 0; i < count; i++) {
         const cx = Math.round(start + i * coins.step);

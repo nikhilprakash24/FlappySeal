@@ -412,7 +412,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "portals": {
         "areas": [
@@ -722,7 +730,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "portals": {
         "areas": [
@@ -989,7 +1005,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -1256,7 +1280,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -1508,7 +1540,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -1777,7 +1817,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -2063,7 +2111,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -2321,7 +2377,15 @@
             "obstacles": 0.5
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",

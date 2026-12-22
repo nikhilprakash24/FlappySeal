@@ -99,6 +99,16 @@ Portals reuse the same swap: see [BONUSES.md](BONUSES.md).
 - Every run is recorded as its seed plus each tap and the step it landed on (`Game.lastRun()`). The game keeps the last 20 in the browser, shows the run number on the game-over screen, and has a "that felt unfair" button that marks the run. Runs played in the sandbox's test panel travel inside a proposal file.
 - Nothing replays a recorded run yet; that is the next piece of the tester loop.
 
+## Pacing and random streams (wave 2)
+
+- `tunnel.pacing.restEvery` (1300): a rest stretch (wide, no obstacles) is inserted this often. `restLength` sets how long it runs.
+- Every move has a demand: 0 a rest, 1 ordinary, 2 a peak. Pinches, spikes and zigzags are peaks unless a move sets `demand` itself.
+- The same move never runs twice in a row when another is available, and two peaks never follow each other.
+- The stretch after a peak carries `pacing.breather` (0.4) of its usual obstacles.
+- Leaving the `pacing` block out returns to plain weighted picks. Grottoes have none.
+- The generator draws from three separate random streams: rock, obstacles, coins. Changing a coin setting no longer moves rock or obstacles; a test holds this.
+- Tunnels made before this change do not match their old seeds.
+
 ## What the tests prove, and what they do not
 
 Proved for 60 seeds x every tunnel map (x every difficulty for the first): a slope-limited path with the full corridor exists through the rock; the lane is inside the rock with the full corridor and never steeper than allowed; no stand-in obstacle enters the corridor at any moment of its motion; the same seed gives the same tunnel; fewer than a quarter of obstacles are dropped.
