@@ -2,7 +2,7 @@
 
 Play: https://nikhilprakash24.github.io/FlappySeal/
 
-This exact version, which never changes: https://nikhilprakash24.github.io/FlappySeal/v1.0.0/
+That link is always the newest version. Each release also keeps its own address, such as https://nikhilprakash24.github.io/FlappySeal/v1.1.0/
 
 Tap the left side to swim up and the right side to dive. On a keyboard: up and down arrows, P to pause.
 
@@ -11,7 +11,8 @@ Scores and unlocks are saved in your own browser only. Nothing is sent anywhere,
 ## What to look for
 
 - Did you understand the controls on your first run?
-- Which deaths felt unfair? Note the map, animal and difficulty.
+- Which deaths felt unfair? Send the run number from the game over screen, with the map, animal and difficulty.
+  The THAT FELT UNFAIR button marks the run in your browser only, so we don't see it.
 - Did scores feel right with doubloons and bricks counting toward them?
 - Did you notice the portals, and did you want to go in?
 - Does the sea lion feel harder than the others on Sea Cave and Coral Reef?

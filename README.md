@@ -1,59 +1,66 @@
-# FlappySeal 🦭
+# FlappySeal
 
-An underwater twist on Flappy Bird featuring a seal with dual-control mechanics.
+An underwater arcade game with two controls: the left side of the screen swims up, the right side
+dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**[Play version 1](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md) · [Changelog](CHANGELOG.md) · [Releasing](docs/RELEASING.md)
+**Version 1.1.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
-## Game Concept
+**[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
-- **Theme**: Underwater environment
-- **Character**: Seal
-- **Controls**:
-  - Left tap: Push up (swim upward)
-  - Right tap: Nose dive (dive down)
-- **Platforms**: Web first, then iOS and Android
+## Run it
 
-## The pixel game
+Needs Node 22 or newer.
 
-The current game is in `src/pixel`: 13 maps (8 tunnels, 5 open water), 8 playable animals with their
-own dives, levelling, and hatches that lead to bonus grottoes. The Phaser version below came earlier.
+```bash
+npm ci
+npm run dev          # the game at /, the tuning board at /tune.html
+npm run test:run     # all tests
+npm run build        # the site, in dist/
+```
+
+## What is in it
+
+- 13 maps: 8 tunnels and 5 open-water maps. Three difficulties.
+- 8 playable animals, each with its own dive and hitboxes, and 8 more planned.
+- Levelling: runs earn XP for the animal that swam them, and levels open more animals.
+- Hatches a dive breaks open, portals to seven areas, doubloons, and bricks to bump.
+- A tuning board that edits every number and plays the result.
+
+Keys: Up or W swims up, Down or S dives, P pauses, H shows hitboxes. Progress is kept in the browser
+only; there are no accounts, no server and no tracking.
+
+## Guides
 
 | Guide | What it covers |
 | --- | --- |
 | [Maps and tuning](docs/PIXEL_LEVEL_TUNING.md) | Every number in `levels.json` |
 | [Animals, dives, hitboxes](docs/ANIMALS_AND_DIVES.md) | Adding an animal |
-| [Doubloons, bricks, portals](docs/BONUSES.md) | Bonuses and the seven areas |
+| [Doubloons, bricks, portals](docs/BONUSES.md) | Bonuses and the areas |
 | [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
-| [Improvements](docs/IMPROVEMENTS.md) | Grottoes, and two proposals |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |
+| [Improvements](docs/IMPROVEMENTS.md) | What was added and what is proposed |
+| [Playtesting](docs/PLAYTESTING.md) | What to send testers |
+| [Releasing](docs/RELEASING.md) | The checks and steps for a new version |
 
-`npm install`, then `npm run dev`. The tuning board is at `/tune.html`.
+**Every other document in this repository is history.** They describe the earlier Phaser game, or plans
+from before version 1, and are not kept up to date. That includes the other files in `docs/` and
+`ARCHITECTURE.md`, `BUGFIXES.md`, `CONTRIBUTING.md`, `DEPLOYMENT.md`, `GAME_AUDIT.md`, `GAME_DESIGN.md`
+and `SESSION_SUMMARY.md`.
 
-## Tech Stack
+## Where things are
 
-**Web (Primary)**:
-- Phaser 3 - High-performance 2D game framework
-- TypeScript - Type-safe development
-- Vite - Fast build tool and dev server
+| Path | What it is |
+| --- | --- |
+| `src/pixel/` | The game |
+| `src/pixel/levels.json`, `animals.json` | All the numbers |
+| `src/pixel/__tests__/` | Its tests |
+| `tune.html` | The tuning board |
+| `classic.html` and the rest of `src/` | The earlier Phaser version |
+| `unity/` | A C# port of the first three maps, not up to date |
 
-**Mobile Conversion**:
-- Capacitor - Native iOS/Android wrapper (no Unity needed)
-- Progressive Web App (PWA) capabilities
+## Known limits
 
-## Why This Stack?
-
-1. **Phaser 3**: Production-ready, used by thousands of games, excellent performance
-2. **Capacitor**: Official Ionic framework for converting web apps to native mobile
-3. **No Unity Required**: Direct conversion from web to mobile with native performance
-4. **Easy Deployment**: Can deploy web version instantly to see live
-
-## Project Status
-
-Version 1.0.0 is out for testers.
-
-## Quick Start
-
-```bash
-npm install
-npm run dev
-```
+- No sound.
+- Difficulty and levelling speed were set with a simulated player, not with many real ones.
+- Clearing the browser's data clears progress.
+- `npm run type-check` reports errors in the earlier Phaser code. `src/pixel` has none.

@@ -10,7 +10,7 @@ import { animalArt } from './art';
 import { ROSTER, animal, animalProblems, clearAnimalOverride, playableIds, replaceRoster, saveAnimalOverride, usingAnimalOverride } from './animals';
 import { diveSvg } from './dive';
 import {
-  LEVELS, SHIPPED_LEVELS, clearOverride, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
+  LEVELS, SHIPPED_LEVELS, clearOverride, mergeLevels, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
   type Range,
 } from './levels';
 
@@ -287,6 +287,7 @@ function buildControls(): void {
   view2.append(
     knob('Width shown (game px)', 'Pixels of world across the screen. Larger is more zoomed out: the animal looks smaller and the player sees further ahead. The open-water maps use 78.', tb, 'view', 78, 220, 1),
     knob('World height (px)', 'Height of the world the tunnel winds through. Screens shorter than this follow the animal up and down.', tb, 'worldHeight', 160, 360, 1),
+    knob('Least look-ahead (seconds)', 'Speed is held down so the player always sees at least this far ahead, whatever the speed settings say. 0 turns the limit off.', tb, 'minLookAhead', 0, 4, 0.1),
     knob('Animal position from the left (px)', 'Further right leaves less time to react.', tb, 'playerX', 8, 70, 1),
   );
   const shape = card('Tunnel shape', mapName);
@@ -343,18 +344,23 @@ function treasureCard(): HTMLElement {
 
 function portalCard(): HTMLElement {
   const m = LEVELS.maps[view.map];
-  const c = card('Portals', `${m.name} · each door is met once per run, in this order`);
+  const c = card('Portals', `${m.name} · they keep coming for the whole run`);
   if (!m.portals) { c.append(el('p', 'note', 'This map has none.')); return c; }
-  m.portals.doors.forEach((d, i) => {
-    const box = el('div', 'knob');
-    const pick = el('select');
-    for (const id of Object.keys(LEVELS.grottoes)) { const o = el('option', '', LEVELS.grottoes[id].name); o.value = id; pick.append(o); }
-    pick.value = d.area;
-    pick.setAttribute('aria-label', `Portal ${i + 1} leads to`);
-    pick.addEventListener('change', () => { d.area = pick.value; changed(); });
-    box.append(el('label', '', `Portal ${i + 1} leads to`), pick);
-    c.append(box, rangeKnob(`Portal ${i + 1} appears at (px)`, 'Distance into the run.', d as unknown as Bag, 'at', 0, 30000, 50));
-  });
+  const p = m.portals;
+  const list = el('div');
+  list.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px';
+  for (const id of Object.keys(LEVELS.grottoes)) {
+    const lab = el('label', 'check');
+    const tick = el('input');
+    tick.type = 'checkbox';
+    tick.checked = p.areas.includes(id);
+    tick.addEventListener('change', () => { p.areas = Object.keys(LEVELS.grottoes).filter((a) => (a === id ? tick.checked : p.areas.includes(a))); changed(); });
+    lab.append(tick, LEVELS.grottoes[id].name);
+    list.append(lab);
+  }
+  c.append(el('p', 'note', 'Areas they may lead to. None ticked means no portals.'), list,
+    rangeKnob('First portal after (px)', 'Distance into the run.', p as unknown as Bag, 'first', 200, 30000, 50),
+    rangeKnob('From one portal to the next (px)', 'They keep coming for the whole run.', p as unknown as Bag, 'every', 300, 30000, 50));
   c.append(knob('Time in the area (px)', 'Distance swum there before coming back.', m.portals as unknown as Bag, 'length', 200, 2000, 10));
   if (m.tunnel) c.append(rangeKnob('Comes out further on (px)', '0 to 0 comes back to where it went in.', m.portals as unknown as Bag, 'forward', 0, 3000, 10));
   return c;
@@ -555,11 +561,18 @@ const up = el('button', '', 'Open a proposal');
 dl.type = 'button'; up.type = 'button';
 const picker = el('input');
 picker.type = 'file'; picker.accept = '.json,application/json'; picker.hidden = true;
-sendRow.append(who, dl, up, picker);
+const cp = el('button', '', 'Copy proposal');
+cp.type = 'button';
+sendRow.append(who, cp, dl, up, picker);
+const proposalText = (): string => JSON.stringify({ format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, runs: playRuns, levels: LEVELS, animals: ROSTER }, null, 2);
+cp.addEventListener('click', () => {
+  json.value = proposalText();
+  json.select();
+  navigator.clipboard?.writeText(json.value).then(() => { cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = 'Copy proposal'; }, 1200); }, () => { /* selection is the fallback */ });
+});
 dl.addEventListener('click', () => {
-  const proposal = { format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, levels: LEVELS, animals: ROSTER };
   const a = el('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(proposal, null, 2)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([proposalText()], { type: 'application/json' }));
   a.download = `proposal-${view.map}-${(who.value.trim() || 'tester').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
@@ -574,7 +587,7 @@ picker.addEventListener('change', async () => {
     if (!levels.maps || !levels.difficulties || !levels.fairness) throw new Error('not a proposal');
     for (const key of Object.keys(LEVELS)) delete (LEVELS as unknown as Bag)[key];
     const shippedNow = JSON.parse(JSON.stringify(SHIPPED_LEVELS));
-    Object.assign(LEVELS, { ...shippedNow, ...levels, maps: { ...shippedNow.maps, ...levels.maps } });      // proposals from before a map or field existed still open
+    Object.assign(LEVELS, mergeLevels(shippedNow, levels));      // proposals from before a map or field existed still open
     if (data.animals && !animalProblems(data.animals).length) replaceRoster(data.animals);
     if (data.animal && playableIds().includes(data.animal)) view.animal = data.animal;
     if (data.map && LEVELS.maps[data.map]) view.map = data.map;
@@ -584,7 +597,7 @@ picker.addEventListener('change', async () => {
   } catch { problems.className = 'note warn'; problems.textContent = 'That file is not a FlappySeal proposal.'; }
   picker.value = '';
 });
-saveCard.append(saveRow, problems, el('h3', '', 'Send your changes back'), el('p', 'note', 'A proposal is one file holding every number as you have it now, your notes, and the last balance check. Send the file to the team; they open it here with "Open a proposal" to play exactly what you played.'), note, sendRow, json);
+saveCard.append(saveRow, problems, el('h3', '', 'Send your changes back'), el('p', 'note', 'A proposal is one file holding every number as you have it now, your notes, and the last balance check. Send it to the team; they open it here with "Open a proposal" to play exactly what you played. If the download does nothing, use Copy proposal and paste it into a message or a .json file.'), note, sendRow, json);
 
 right.append(previewCard, mixCard, curveCard, simCard, playCard, saveCard);
 
@@ -669,8 +682,8 @@ function drawCurves(): void {
       + [0, 0.5, 1].map((f) => `<text x="${34 + f * 356}" y="126" fill="#9aa6cc" font-size="9" text-anchor="middle">${Math.round(f * far)} px</text>`).join('')
       + line(opens, 0, 230, '#7ddc8a') + line(cors, 0, 230, '#4cc2ff') + line(speeds, 0.2, 1.8, '#f7d51d')
       + `<text x="4" y="14" fill="#7ddc8a" font-size="10">opening</text><text x="4" y="27" fill="#4cc2ff" font-size="10">corridor</text><text x="4" y="40" fill="#f7d51d" font-size="10">speed</text>`;
-    const look = (tn.view - tn.playerX) / speeds[0] / 60;
-    curveNote.textContent = `Opening ${opens[0].toFixed(0)} to ${opens[K].toFixed(0)} px, corridor ${cors[0].toFixed(0)} to ${cors[K].toFixed(0)} px, speed ${speeds[0].toFixed(2)} to ${speeds[K].toFixed(2)} px per step. Steepest safe path: ${Math.round(Math.atan(slopes[0]) * 57.3)} degrees at the start, ${Math.round(Math.atan(slopes[K]) * 57.3)} at the end. The player sees ${look.toFixed(1)} seconds ahead at the start, ${((tn.view - tn.playerX) / speeds[K] / 60).toFixed(1)} at the end.`;
+    const look = (tn.view - tn.playerX - 16) / speeds[0] / 60;
+    curveNote.textContent = `Opening ${opens[0].toFixed(0)} to ${opens[K].toFixed(0)} px, corridor ${cors[0].toFixed(0)} to ${cors[K].toFixed(0)} px, speed ${speeds[0].toFixed(2)} to ${speeds[K].toFixed(2)} px per step. Steepest safe path: ${Math.round(Math.atan(slopes[0]) * 57.3)} degrees at the start, ${Math.round(Math.atan(slopes[K]) * 57.3)} at the end. The player sees ${look.toFixed(1)} seconds ahead at the start, ${((tn.view - tn.playerX - 16) / speeds[K] / 60).toFixed(1)} at the end.`;
     return;
   }
   const gen = generator();
@@ -764,12 +777,14 @@ simBtn.addEventListener('click', runSim);
 /* ---------- test play ---------- */
 
 let playCoins = 0;
+/** Runs played in the test panel this visit; they travel with a proposal so the team can replay them. */
+const playRuns: unknown[] = [];
 const play = new Game(playCanvas, PREVIEW_H, {
   onStart() { playInfo.textContent = 'Left half: swim up. Right half: dive. Keys: W / S or the arrows.'; },
   onScore(s) { playScore.textContent = `Score ${s} · coins ${playCoins} · lives ${play.livesLeft()}`; },
   onCoins(c) { playCoins = c; },
   onLives() { /* shown with the score */ },
-  onGameOver(score, coins) { playInfo.textContent = `Run over: ${score} passed, ${coins} coins. Tap to go again.`; },
+  onGameOver(score, coins) { playRuns.push(play.lastRun()); if (playRuns.length > 20) playRuns.shift(); playInfo.textContent = `Run over: ${score} passed, ${coins} coins. Tap to go again.`; },
 });
 
 function restartPlay(): void {

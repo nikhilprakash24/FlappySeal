@@ -1,6 +1,6 @@
 # Tunnel generator: algorithms and parameters
 
-Status: first raw version (phase 0). Code: `src/pixel/tunnel.ts` (generator, no drawing), `src/pixel/game.ts` (`stepTunnel`, `renderTunnel`, `makeTunnel`, `botStep`), `src/pixel/art.ts` (`drawTunnel`, `boulder`). Numbers: `src/pixel/levels.json`, in each tunnel map's `tunnel` block plus the map fields it shares with open-water maps. Tests: `src/pixel/__tests__/tunnel.test.ts`.
+Code: `src/pixel/tunnel.ts` (generator, no drawing), `src/pixel/game.ts` (`stepTunnel`, `renderTunnel`, `makeTunnel`, `botStep`), `src/pixel/art.ts` (`drawTunnel`, `boulder`). Numbers: `src/pixel/levels.json`, in each tunnel map's `tunnel` block plus the map fields it shares with open-water maps. Tests: `src/pixel/__tests__/tunnel.test.ts`.
 
 A map is a tunnel map when it has a `tunnel` block. Maps without one are the open-water (classic) maps and are described in `PIXEL_LEVEL_TUNING.md`.
 
@@ -57,6 +57,8 @@ The `tunnel` block:
 | `roughness` | Size of the outward bumps on the rock. | 4 |
 | `laneSwing` | How far toward a wall the lane swings at an obstacle (share of free space). | 0.3 to 0.9 |
 | `score.pxPerPoint`, `score.perObstacle` | Scoring. Distance only since the first council review. | 50, 0 |
+| `graze` | Rock contact no deeper than this many pixels only slides the animal along; deeper contact is a hit. | 2 |
+| `minLookAhead` | Speed is capped so the player always sees at least this many seconds of tunnel ahead of the animal's nose. | 1.8 |
 | `moves[]` | The move table, below. | |
 
 Beside the `tunnel` block, a map with hatches has `grotto: { id, length }`: which entry of `grottoes` lies below, and how long it is.
@@ -90,13 +92,20 @@ entered from, so one area serves every map.
 
 Portals reuse the same swap: see [BONUSES.md](BONUSES.md).
 
+## Forgiveness and evidence (added after the first review)
+
+- A floating piece is never left with a gap on its far side that is too small to be safe but big enough to tempt: a still piece is pushed into the rock to shut it; a swimming piece is not placed there.
+- Pinches cannot appear before 1,500 px and spikes before 2,400 px (`fromDistance`).
+- Every run is recorded as its seed plus each tap and the step it landed on (`Game.lastRun()`). The game keeps the last 20 in the browser, shows the run number on the game-over screen, and has a "that felt unfair" button that marks the run. Runs played in the sandbox's test panel travel inside a proposal file.
+- Nothing replays a recorded run yet; that is the next piece of the tester loop.
+
 ## What the tests prove, and what they do not
 
 Proved for 60 seeds x every tunnel map (x every difficulty for the first): a slope-limited path with the full corridor exists through the rock; the lane is inside the rock with the full corridor and never steeper than allowed; no stand-in obstacle enters the corridor at any moment of its motion; the same seed gives the same tunnel; fewer than a quarter of obstacles are dropped.
 
 Not proved: that the real obstacle art matches the stand-ins used in tests (the game uses the same placement code, but the test obstacles are simple boxes); that a person can follow the lane comfortably (that is what play-testing and the simulated players are for); anything about pieces that fall or change size in ways their first 8 seconds do not show.
 
-## Known gaps in this raw version
+## Known gaps
 
 - No current columns and no falling icicles in tunnels. A `flow` covers a whole stretch instead.
 - No islands that split the tunnel in two.

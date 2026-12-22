@@ -12,7 +12,7 @@ import { Dive, diveTrace } from './dive';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
 import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
-import { brickBox, mouthOf, Treasure, type Door } from './treasure';
+import { brickBox, mouthOf, nextDoor, Treasure, type Door } from './treasure';
 import { TunnelGen } from './tunnel';
 
 export { animalPhysics } from './animals';
@@ -227,6 +227,8 @@ export class Game {
   private tun: TunnelGen<Obstacle> | null = null;
   private camY = 0;
   private passed = 0;
+  private tick = 0;
+  private run = { seed: 0, animal: '', map: '', difficulty: '', taps: [] as [number, number][] };
   private ctx: Ctx;
   private events: GameEvents;
   private state: State = 'over';
@@ -338,6 +340,8 @@ export class Game {
     this.y = Math.round(this.H * 0.4);
     this.passed = 0;
     this.camY = 0;
+    this.tick = 0;
+    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', taps: [] };
     if (this.tun) {
       this.tun.ensure(this.W + 200);
       this.y = this.tun.lane[this.px] - this.art.h / 2;
@@ -394,6 +398,7 @@ export class Game {
       this.events.onStart();
     }
     if (this.state !== 'playing' || this.warp > 0) return;
+    this.run.taps.push([this.tick, dir === 'up' ? 1 : 0]);
     if (dir === 'up') {
       if (this.dive.locked) this.upWaiting = true; else this.swimUp();
       return;
@@ -555,6 +560,11 @@ export class Game {
     return brick && { y: brick.y + 9, dx: brick.x - at, kind: 'brick' };
   }
 
+  /** Everything needed to play the last run again exactly: the seed and each tap with the step it landed on. */
+  lastRun(): { seed: number; animal: string; map: string; difficulty: string; taps: [number, number][]; steps: number; score: number; distance: number; endedBy: string } {
+    return { ...this.run, steps: this.tick, score: this.score, distance: Math.round(this.scroll), endedBy: this.lastHit };
+  }
+
   /** Snapshot for automated play-testing. */
   debugState(): {
     state: string; y: number; vy: number; h: number; hit: Rect; floor: number; ceiling: number; score: number;
@@ -644,6 +654,7 @@ export class Game {
     }
     if (this.state !== 'playing') return;
 
+    this.tick++;
     if (this.warp > 0) {
       if (--this.warp === Math.floor(LEVELS.feel.warpSteps / 2)) this.crossOver();
       return;
@@ -769,6 +780,7 @@ export class Game {
   step(): void {
     this.t += STEP;
     if (this.tun) { this.stepTunnel(); return; }
+    if (this.state === 'playing') this.tick++;
     if (this.state === 'ready') {
       this.scroll += 0.25;
       this.y = Math.round(this.H * 0.4) + Math.sin(this.t * 3) * 2;
@@ -865,18 +877,13 @@ export class Game {
     this.spacing = s.spacing;
     const x = this.scroll + base;
     this.treasure.offer(x + o.w + 8, x + s.spacing - 10, s.lane, s.gap);
-    const door = this.map.portals?.doors[this.doors.length];
-    if (door) {
-      const roll = mulberry32(this.seed + 977 * (this.doors.length + 1));
-      if (x >= door.at[0] + (door.at[1] - door.at[0]) * roll()) {
-        // a portal gets its own stretch of open water before the next obstacle
-        const side = roll() < 0.5 ? 1 : -1;
-        const y = Math.max(this.theme.ceiling + 14, Math.min(this.floor - 14, s.lane + side * (s.gap / 2 - 2)));
-        this.doors.push({ x: x + s.spacing + 14, y, side, area: door.area, lane: s.lane, used: false });
-        this.spacing += 64;
-      }
+    const door = nextDoor(this.map.portals, this.seed, this.doors);
+    if (door && x >= door.at) {
+      // a portal gets its own stretch of open water before the next obstacle
+      const y = Math.max(this.theme.ceiling + 14, Math.min(this.floor - 14, s.lane + door.side * (s.gap / 2 - 2)));
+      this.doors.push({ x: x + s.spacing + 14, y, side: door.side, area: door.area, lane: s.lane, used: false });
+      this.spacing += 64;
     }
-    this.speed = this.gen.speedAt(this.gen.n);
   }
 
   private darkness(): HTMLCanvasElement {
