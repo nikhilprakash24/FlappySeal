@@ -9,7 +9,7 @@ import './style.css';
 import { animal, animalPhysics, animalProblems, playableIds, ROSTER, usingAnimalOverride, type AnimalId } from './animals';
 import { animalSvg, PIECES, THEMES } from './art';
 import { diveSvg as drawDive } from './dive';
-import { botStep, Game, renderGallery, renderThumb, VIEW_W } from './game';
+import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride } from './levels';
 import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
 
@@ -34,6 +34,7 @@ const state = {
   started: false,
   newBest: false,
   grottoes: 0,
+  haul: { doubloons: 0, bricks: 0, portals: 0 } as Haul,
   gained: { gained: 0, from: 1, to: 1 },
   fresh: [] as AnimalId[],
 };
@@ -105,16 +106,18 @@ function boot(): void {
     onScore: (n) => { state.score = n; const el = ui.querySelector('[data-score]'); if (el) el.textContent = pad(n); },
     onCoins: (n) => { state.coins = n; const el = ui.querySelector('[data-coins]'); if (el) el.textContent = String(n); },
     onLives: () => render(),
-    onGrotto: (n) => { state.grottoes = n; toast('BONUS GROTTO!'); },
+    onArea: (name) => toast(name + '!'),
+    onBonus: (what, points) => { if (what === 'doubloon') toast(`DOUBLOON! +${points}`); },
     onGameOver: (n, coins, grottoes) => {
       const before = playableIds().filter(unlocked);
       state.grottoes = grottoes;
+      state.haul = game.tally();
       state.score = n;
       state.coins = coins;
       state.newBest = n > state.best;
       if (state.newBest) { state.best = n; write(KEY.best, String(n)); }
       if (coins > 0) { state.bank += coins; write(KEY.bank, String(state.bank)); }
-      state.gained = awardRun(save, state.animal, { score: n, coins, grottoes, difficulty: state.difficulty });
+      state.gained = awardRun(save, state.animal, { score: n, coins, grottoes, difficulty: state.difficulty, portals: state.haul.portals, doubloons: state.haul.doubloons });
       writeSave(save);
       state.fresh = playableIds().filter((id) => unlocked(id) && !before.includes(id));
       state.screen = 'over';
@@ -222,7 +225,7 @@ function boot(): void {
       <div class="vbox center" style="margin-top:-14px;gap:4px"><div class="score" data-score>${pad(state.score)}</div>
         <div class="hbox shadow" style="gap:10px;font-size:10px">
           ${LEVELS.maps[state.map].lives > 1 ? `<span style="color:#ff6b6b">${'&#9829;'.repeat(game.livesLeft())}<span style="opacity:.3">${'&#9829;'.repeat(Math.max(0, LEVELS.maps[state.map].lives - game.livesLeft()))}</span></span>` : ''}
-          ${LEVELS.maps[state.map].coins.chance > 0 ? `<span class="gold">&#9679; <span data-coins>${state.coins}</span></span>` : ''}
+          <span class="gold">&#9679; <span data-coins>${state.coins}</span></span>
         </div>
       </div>
       <p class="gold shadow center" style="margin-top:14px" data-toast></p>
@@ -231,6 +234,7 @@ function boot(): void {
         <p class="shadow blink">TAP TO START</p>
         <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">&lt; LEFT SIDE<br>SWIM UP</p><p class="small shadow" style="text-align:right">RIGHT SIDE &gt;<br>${animal(state.animal).dive.name}</p></div>
         ${LEVELS.maps[state.map].grotto ? '<p class="small shadow">DIVE THROUGH <span class="gold">CRACKED FLOOR</span> FOR A BONUS</p>' : ''}
+        <p class="small shadow">SWIM INTO <span class="gold">PIPES</span> TO TRAVEL</p>
       </div>`}
     </div>`,
 
@@ -244,7 +248,7 @@ function boot(): void {
         <p class="small">SCORE</p><div class="score">${pad(state.score)}</div>
         <p>HI-SCORE ${pad(state.best)}</p>
         <p class="small ${state.newBest ? 'gold' : ''}">${state.newBest ? 'NEW RECORD!' : `${state.best - state.score + 1} MORE TO BEAT IT`}</p>
-        ${state.coins > 0 || state.grottoes > 0 ? `<p class="small gold">${[state.coins > 0 ? `+${state.coins} COINS` : '', state.grottoes > 0 ? `${state.grottoes} GROTTO${state.grottoes > 1 ? 'ES' : ''}` : ''].filter(Boolean).join(' &middot; ')}</p>` : ''}
+        ${state.coins > 0 || state.grottoes > 0 || state.haul.doubloons + state.haul.bricks + state.haul.portals > 0 ? `<p class="small gold">${[state.coins > 0 ? `+${state.coins} COINS` : '', ...([[state.haul.doubloons, 'DOUBLOON', 'S'], [state.haul.bricks, 'BRICK', 'S'], [state.haul.portals, 'PORTAL', 'S'], [state.grottoes, 'GROTTO', 'ES']] as [number, string, string][]).map(([n, one, more]) => (n > 0 ? `${n} ${one}${n > 1 ? more : ''}` : ''))].filter(Boolean).join(' &middot; ')}</p>` : ''}
       </div>
       <div class="nes-container is-dark vbox card" style="gap:8px">
         <div class="hbox" style="justify-content:space-between"><span class="small">${animal(state.animal).name}</span><span class="small gold">+${g.gained} XP</span></div>

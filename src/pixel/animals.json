@@ -36,6 +36,8 @@
       "perPoint": 1,
       "perCoin": 2,
       "perGrotto": 15,
+      "perPortal": 10,
+      "perDoubloon": 10,
       "difficulty": {
         "easy": 0.8,
         "normal": 1,

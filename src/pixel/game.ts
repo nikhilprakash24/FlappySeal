@@ -11,7 +11,8 @@ import {
 import { Dive, diveTrace } from './dive';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
-import { drawBoxes, drawFlow, drawHatch } from './themes';
+import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
+import { brickBox, mouthOf, Treasure, type Door } from './treasure';
 import { TunnelGen } from './tunnel';
 
 export { animalPhysics } from './animals';
@@ -30,14 +31,26 @@ export interface GameEvents {
   onCoins(coins: number): void;
   onLives(lives: number): void;
   onGameOver(score: number, coins: number, grottoes: number): void;
-  /** A hatch was broken and a grotto entered. */
-  onGrotto?(count: number): void;
+  /** Another area was entered, through a hatch or a portal. */
+  onArea?(name: string, through: 'hatch' | 'portal'): void;
+  /** Points that did not come from distance or obstacles. */
+  onBonus?(what: 'doubloon' | 'brick', points: number): void;
 }
 
 /** What the animal's level adds to a run. */
 export interface RunPerks { mercySeconds: number; cooldownScale: number }
-/** Everything about the main tunnel that waits while the animal is in a grotto. */
-interface Outside { map: MapConfig; tun: TunnelGen<Obstacle>; scroll: number; obstacles: (Obstacle & { piece?: string })[]; coins: Coin[] }
+/** Everything about the main map that waits while the animal is in another area. */
+interface Outside {
+  map: MapConfig; tun: TunnelGen<Obstacle> | null; scroll: number; obstacles: (Obstacle & { piece?: string })[]; coins: Coin[];
+  currents: Current[]; treasure: Treasure; speed: number; length: number; door: Door | null;
+}
+/** What a run collected besides its score and coins. */
+export interface Haul { doubloons: number; bricks: number; portals: number }
+
+/** An area takes on the zoom and height of the map it is entered from, so the screen never changes size. */
+export function fitArea(area: MapConfig, view: number, worldHeight: number, playerX: number): MapConfig {
+  return { ...area, tunnel: { ...area.tunnel!, view, worldHeight, playerX } };
+}
 
 /** Small seeded generator so a run's layout can be reproduced from its seed. */
 export function mulberry32(seed: number): () => number {
@@ -236,6 +249,17 @@ export class Game {
   private travelled = 0;
   private outside: Outside | null = null;
   private grottoes = 0;
+  private haul: Haul = { doubloons: 0, bricks: 0, portals: 0 };
+  private bonus = 0;
+  /** Obstacles passed on an open-water map. */
+  private cleared = 0;
+  /** Points from distance so far. */
+  private swum = 0;
+  private treasure!: Treasure;
+  /** Doors on an open-water map; a tunnel keeps its own. */
+  private doors: Door[] = [];
+  /** The portal being entered; null when it is a hatch. */
+  private entering: Door | null = null;
   /** Steps left of the circle that closes on the old place and opens on the new one. */
   private warp = 0;
   private bubbles: { x: number; y: number; life: number }[] = [];
@@ -294,6 +318,12 @@ export class Game {
     this.outside = null;
     this.travelled = 0;
     this.grottoes = 0;
+    this.haul = { doubloons: 0, bricks: 0, portals: 0 };
+    this.bonus = 0;
+    this.cleared = 0;
+    this.swum = 0;
+    this.doors = [];
+    this.entering = null;
     this.warp = 0;
     this.bubbles = [];
     this.art = animalArt(animal);
@@ -304,6 +334,7 @@ export class Game {
     this.resize(this.maxH);
     this.tun = this.map.tunnel ? makeTunnel(this.map, diff, animal, seed) : null;
     this.gen = new Generator(this.map, diff, mulberry32(seed), this.H, this.art.hit.h, this.phys.climb);
+    this.treasure = new Treasure(this.map, mulberry32(seed ^ 0x2f6e2b1), this.W);
     this.y = Math.round(this.H * 0.4);
     this.passed = 0;
     this.camY = 0;
@@ -349,6 +380,8 @@ export class Game {
   isPaused(): boolean {
     return this.paused;
   }
+
+  tally(): Haul { return { ...this.haul }; }
 
   livesLeft(): number {
     return this.lives;
@@ -412,29 +445,114 @@ export class Game {
     this.vy = -1.2;
   }
 
-  /** Swaps the main tunnel for the grotto beneath it, or back. The main tunnel waits exactly as it was left. */
-  private crossHatch(): void {
+  /** Swaps the main map for another area, or back. The main map waits exactly as it was left. */
+  private crossOver(): void {
     if (this.outside) {
       const o = this.outside;
       this.outside = null;
       this.map = o.map; this.tun = o.tun; this.scroll = o.scroll; this.obstacles = o.obstacles; this.coins = o.coins;
+      this.currents = o.currents; this.treasure = o.treasure; this.speed = o.speed;
       this.mercy = Math.round((LEVELS.feel.returnMercy + this.perks.mercySeconds) * 60);
+      if (o.door && this.tun) this.comeOutAhead(this.map.portals!.forward);
+      if (!this.tun) { this.y = o.door!.lane - this.art.h / 2; this.camY = 0; }
     } else {
-      this.outside = { map: this.map, tun: this.tun!, scroll: this.scroll, obstacles: this.obstacles, coins: this.coins };
-      this.map = LEVELS.grottoes[this.map.grotto!.id];
-      this.grottoes++;
-      this.tun = makeTunnel(this.map, LEVELS.difficulties[this.diffId] ?? LEVELS.difficulties.normal, this.animalId, (this.seed + this.grottoes * 7919) >>> 0);
+      const door = this.entering;
+      this.entering = null;
+      const id = door ? door.area : this.map.grotto!.id;
+      const main = this.map;
+      this.outside = {
+        map: main, tun: this.tun, scroll: this.scroll, obstacles: this.obstacles, coins: this.coins, currents: this.currents,
+        treasure: this.treasure, speed: this.speed, length: door ? main.portals!.length : main.grotto!.length, door,
+      };
+      this.map = fitArea(LEVELS.grottoes[id], this.W, main.tunnel?.worldHeight ?? this.H, this.px);
+      if (door) { door.used = true; this.haul.portals++; } else this.grottoes++;
+      const seed = (this.seed + (this.grottoes + this.haul.portals * 101) * 7919) >>> 0;
+      this.tun = makeTunnel(this.map, LEVELS.difficulties[this.diffId] ?? LEVELS.difficulties.normal, this.animalId, seed);
       this.tun.ensure(this.W + 260);
-      this.scroll = 0; this.obstacles = []; this.coins = [];
-      this.events.onGrotto?.(this.grottoes);
+      this.treasure = new Treasure(this.map, mulberry32(seed ^ 0x2f6e2b1), this.W);
+      this.treasure.fill(this.tun);
+      this.scroll = 0; this.obstacles = []; this.coins = []; this.currents = [];
+      this.events.onArea?.(this.map.name, door ? 'portal' : 'hatch');
     }
     this.sparkles = [];
     this.bubbles = [];
     this.dive.stop();
     this.upWaiting = false;
     this.vy = 0;
+    if (!this.tun) return;
     this.y = this.tun.lane[Math.floor(this.scroll) + this.px] - this.art.h / 2;
     this.camY = this.cameraTarget();
+  }
+
+  /** Some portals may bring the animal out further on. The part in between is not scored. */
+  private comeOutAhead(forward: Range): void {
+    const skip = Math.round(forward[0] + (forward[1] - forward[0]) * mulberry32(this.seed + this.haul.portals)());
+    if (skip <= 0) return;
+    const tun = this.tun!;
+    this.scroll += skip;
+    tun.ensure(this.scroll + this.W + 260);
+    this.obstacles = [];
+    this.coins = [];
+    while (tun.spawns.length && tun.spawns[0].x < this.scroll + this.px + 60) tun.spawns.shift();
+    while (tun.coins.length && tun.coins[0].x < this.scroll) tun.coins.shift();
+  }
+
+  /** Portals of the place the animal is in now. */
+  private get openDoors(): Door[] { return this.tun ? this.tun.doors : this.doors; }
+
+  /** Doubloons, bricks and portals, for one step. Returns true when a portal was entered. */
+  private stepBonuses(me: Rect[], grab: Rect): boolean {
+    const tr = this.treasure;
+    const s = this.scroll;
+    tr.step(s);
+    const laneAt = (b: { lane: number }) => (x: number): number => this.tun?.lane[Math.floor(x)] ?? b.lane;
+    for (const b of tr.bricks) {
+      if (b.hit) continue;
+      const box = { ...brickBox(b), x: b.x - s };
+      if (!me.some((m) => overlap(m, box))) continue;
+      tr.bump(b, laneAt(b));
+      this.haul.bricks++;
+      this.reward('brick', tr.cfg.brick.points);
+      const below = this.y + this.art.hit.y + this.art.hit.h / 2 > b.y + 4;
+      if (!this.dive.active) this.vy = below ? Math.max(this.vy, this.phys.down * tr.cfg.brick.bounce) : Math.min(this.vy, -this.phys.up * tr.cfg.brick.bounce);
+    }
+    tr.doubloons = tr.doubloons.filter((d) => {
+      if ((d.fly && d.fly.step < 10) || !overlap(grab, { x: d.x - s - 4, y: d.y - 4, w: 9, h: 9 })) return true;
+      this.haul.doubloons++;
+      this.reward('doubloon', tr.cfg.doubloon.points);
+      for (const k of [-4, 0, 4]) this.sparkles.push({ x: d.x - s + k, y: d.y - Math.abs(k), life: 18 });
+      return false;
+    });
+    const door = this.openDoors.find((d) => !d.used && me.some((m) => overlap(m, { ...mouthOf(d), x: d.x - s })));
+    if (!door) return false;
+    this.entering = door;
+    this.warp = LEVELS.feel.warpSteps;
+    return true;
+  }
+
+  private reward(what: 'doubloon' | 'brick', points: number): void {
+    this.bonus += points;
+    this.events.onBonus?.(what, points);
+  }
+
+  /** Distance, obstacles and bonuses together. On an open-water map only its other areas count distance. */
+  private count(): void {
+    const s = this.map.tunnel?.score;
+    const swum = s ? Math.floor(this.travelled / Math.max(1, s.pxPerPoint)) + this.passed * s.perObstacle : this.swum;
+    this.swum = swum;
+    const score = swum + this.cleared + this.bonus;
+    if (score !== this.score) this.events.onScore(this.score = score);
+  }
+
+  private wish(): { y: number; dx: number; kind: 'portal' | 'doubloon' | 'brick' } | undefined {
+    const at = this.scroll + this.px + this.art.w;
+    const near = <T extends { x: number }>(list: T[], ahead: number): T | undefined => list.filter((o) => o.x > at - 6 && o.x < at + ahead).sort((a, b) => a.x - b.x)[0];
+    const door = near(this.openDoors.filter((d) => !d.used), 60);
+    if (door) return { y: door.y, dx: door.x - at, kind: 'portal' };
+    const gold = near(this.treasure.doubloons, 34);
+    if (gold) return { y: gold.y, dx: gold.x - at, kind: 'doubloon' };
+    const brick = near(this.treasure.bricks.filter((b) => !b.hit), 22);
+    return brick && { y: brick.y + 9, dx: brick.x - at, kind: 'brick' };
   }
 
   /** Snapshot for automated play-testing. */
@@ -446,13 +564,16 @@ export class Game {
     lane?: number; distance: number;
     /** Distance to the next hatch's left edge, its width, and what the dive could do about it now. */
     hatch?: { dx: number; w: number }; diveDepth: number; smashReach: number; diveReady: boolean; diving: boolean; grottoes: number; inGrotto: boolean; warping: boolean;
-    boxes: Rect[];
+    boxes: Rect[]; haul: Haul; area: string;
+    /** Height of the nearest bonus worth steering for, and which kind it is. */
+    wish?: { y: number; dx: number; kind: 'portal' | 'doubloon' | 'brick' };
   } {
     const trace = diveTrace(this.dive.spec, this.phys);
     const more = {
       smashReach: Math.max(...trace.slice(0, this.dive.spec.smash[1] + 1)),
       diveDepth: this.dive.spec.path ? Math.max(...trace) : 0, diveReady: this.dive.ready >= 1, diving: this.dive.active, grottoes: this.grottoes,
       inGrotto: this.outside !== null, warping: this.warp > 0, boxes: this.solid(),
+      haul: this.tally(), area: this.map.name, wish: this.wish(),
     };
     if (this.tun) {
       const wx = Math.floor(this.scroll) + this.px;
@@ -524,10 +645,10 @@ export class Game {
     if (this.state !== 'playing') return;
 
     if (this.warp > 0) {
-      if (--this.warp === Math.floor(LEVELS.feel.warpSteps / 2)) this.crossHatch();
+      if (--this.warp === Math.floor(LEVELS.feel.warpSteps / 2)) this.crossOver();
       return;
     }
-    if (this.outside && this.scroll >= this.outside.map.grotto!.length) { this.warp = LEVELS.feel.warpSteps; return; }
+    if (this.outside && this.scroll >= this.outside.length) { this.warp = LEVELS.feel.warpSteps; return; }
 
     const v = this.speed = tun.speedAt(this.scroll) * this.dive.surge;
     const centre = this.scroll + PX + this.art.w / 2;
@@ -538,6 +659,7 @@ export class Game {
     this.scroll += v;
     this.travelled += v;
     tun.ensure(this.scroll + this.W + 260);
+    this.treasure.fill(tun);
     while (tun.spawns.length && tun.spawns[0].x <= this.scroll + this.W + 2) {
       const s = tun.spawns.shift()!;
       const o: Obstacle & { piece?: string } = s.obstacle;
@@ -547,6 +669,7 @@ export class Game {
     }
     while (tun.coins.length && tun.coins[0].x <= this.scroll + this.W + 2) {
       const cn = tun.coins.shift()!;
+      if (this.outside && cn.x > this.outside.length + PX + this.art.w - 8) continue;      // nothing past the way out
       this.coins.push({ x: cn.x - this.scroll, y: cn.y });
     }
     if (this.mercy > 0) this.mercy--;
@@ -575,8 +698,6 @@ export class Game {
       if (touches(me, o.x, o.rects(this.t))) hit = o.piece ?? 'obstacle';
     }
     this.obstacles = this.obstacles.filter((o) => o.x + o.w > -4);
-    const score = Math.floor(this.travelled / Math.max(1, t.score.pxPerPoint)) + this.passed * t.score.perObstacle;
-    if (score !== this.score) this.events.onScore(this.score = score);
 
     const reach = LEVELS.feel.coinReach;
     const whole = this.art.hit;
@@ -592,6 +713,9 @@ export class Game {
     });
     this.sparkles = this.sparkles.filter((s) => { s.x -= v; return --s.life > 0; });
     this.camY += (this.cameraTarget() - this.camY) * LEVELS.feel.cameraEase;
+    const through = !hit && this.stepBonuses(me, grab);
+    this.count();
+    if (through) return;
 
     if (!hit || this.mercy > 0) return;
     this.lastHit = hit;
@@ -616,6 +740,7 @@ export class Game {
     c.fillRect(0, 0, this.W, this.H);
     c.setTransform(1, 0, 0, 1, shake, -cam);
     for (const o of this.obstacles) o.draw(c, o.x, this.t);
+    this.drawPipes(c, false);
     drawTunnel(c, this.W, cam, cam + this.H, this.scroll, tun.ceil, tun.floor, skin);
     if (!theme.dark) { this.drawSigns(c, tun); this.drawPickups(c); }
     const fast = Math.abs(this.vy) > 0.8;
@@ -630,6 +755,7 @@ export class Game {
       c.globalAlpha = 1;
       c.setTransform(1, 0, 0, 1, shake, -cam);
       for (const o of this.obstacles) o.glow?.(c, o.x, this.t);
+      this.drawPipes(c, true);
       this.drawSigns(c, tun);
       this.drawPickups(c);
     }
@@ -658,6 +784,10 @@ export class Game {
       return;
     }
     if (this.state !== 'playing') return;
+    if (this.warp > 0) {
+      if (--this.warp === Math.floor(LEVELS.feel.warpSteps / 2)) this.crossOver();
+      return;
+    }
 
     const v = this.speed * this.dive.surge;
     const centreX = PLAYER_X + this.art.w / 2;
@@ -687,7 +817,7 @@ export class Game {
       o.update?.(o, PLAYER_X + this.art.w);
       if (!o.passed && o.x + o.w < PLAYER_X) {
         o.passed = true;
-        this.events.onScore(++this.score);
+        this.cleared++;
       }
       if (hit || safe || o.x > this.px + this.art.w || o.x + o.w < this.px) continue;
       if (touches(me, o.x, o.rects(this.t))) hit = o.piece ?? 'obstacle';
@@ -707,8 +837,10 @@ export class Game {
       return coin.x > -4;
     });
     this.sparkles = this.sparkles.filter((s) => { s.x -= v; return --s.life > 0; });
+    const through = !hit && this.stepBonuses(me, grab);
+    this.count();
 
-    if (!hit) return;
+    if (!hit || through) return;
     this.lastHit = hit;
     if (hit === 'seabed') { this.y = this.floor - this.art.hit.y - this.art.hit.h - 1; }
     if (this.mercy > 0) { this.dive.stop(); this.vy = -this.phys.up * LEVELS.feel.hurtBounce; return; }   // already hurt: just bounce off the seabed
@@ -731,6 +863,19 @@ export class Game {
     for (const c of s.coins) this.coins.push({ x: base + c.dx, y: c.y });
     this.sinceSpawn = 0;
     this.spacing = s.spacing;
+    const x = this.scroll + base;
+    this.treasure.offer(x + o.w + 8, x + s.spacing - 10, s.lane, s.gap);
+    const door = this.map.portals?.doors[this.doors.length];
+    if (door) {
+      const roll = mulberry32(this.seed + 977 * (this.doors.length + 1));
+      if (x >= door.at[0] + (door.at[1] - door.at[0]) * roll()) {
+        // a portal gets its own stretch of open water before the next obstacle
+        const side = roll() < 0.5 ? 1 : -1;
+        const y = Math.max(this.theme.ceiling + 14, Math.min(this.floor - 14, s.lane + side * (s.gap / 2 - 2)));
+        this.doors.push({ x: x + s.spacing + 14, y, side, area: door.area, lane: s.lane, used: false });
+        this.spacing += 64;
+      }
+    }
     this.speed = this.gen.speedAt(this.gen.n);
   }
 
@@ -753,6 +898,7 @@ export class Game {
     theme.background(c, this.W, this.H, this.scroll, this.t);
     if (!theme.dark) for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, this.map.theme === 'ice');
     for (const o of this.obstacles) o.draw(c, o.x, this.t);
+    this.drawPipes(c, false);
     if (!theme.dark) this.drawPickups(c);
 
     const fast = Math.abs(this.vy) > 0.8 || this.inCurrent !== 0;
@@ -766,6 +912,7 @@ export class Game {
       for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, false);
       theme.glow?.(c, this.W, this.H, this.scroll, this.t);
       for (const o of this.obstacles) o.glow?.(c, o.x, this.t);
+      this.drawPipes(c, true);
       this.drawPickups(c);
     }
     this.drawChecks(c);
@@ -774,6 +921,7 @@ export class Game {
       c.fillRect(-2, 0, this.W + 4, this.H);
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
+    this.drawWarp(c, px + this.art.w / 2, py + this.art.h / 2);
   }
 
   private drawSwimmer(c: Ctx, frame: number, x: number, y: number): void {
@@ -797,6 +945,8 @@ export class Game {
   private drawChecks(c: Ctx): void {
     if (!this.showHitboxes) return;
     for (const o of this.obstacles) drawBoxes(c, o.rects(this.t).map((r) => ({ ...r, x: r.x + o.x })), '#ff4d4d');
+    for (const b of this.treasure.bricks) if (!b.hit) drawBoxes(c, [{ ...brickBox(b), x: b.x - this.scroll }], '#7df9ff');
+    for (const d of this.openDoors) if (!d.used) drawBoxes(c, [{ ...mouthOf(d), x: d.x - this.scroll }], '#7df9ff');
     drawBoxes(c, this.solid(), this.dive.smashing ? '#f7d51d' : '#7dff9a');
   }
 
@@ -815,7 +965,20 @@ export class Game {
     }
   }
 
+  /** Portals, and the pipe that leads back out of an area. On dark maps the mouths are drawn again over the darkness. */
+  private drawPipes(c: Ctx, mouthOnly: boolean): void {
+    const s = this.scroll;
+    const base = (x: number, side: 1 | -1): number => side < 0 ? (this.tun ? this.tun.ceil[Math.floor(x) + 17] ?? 0 : 0) : (this.tun ? this.tun.floor[Math.floor(x) + 17] ?? this.H : this.floor + 2);
+    for (const d of this.openDoors) if (d.x - s < this.W + 4 && d.x - s > -40) drawPipe(c, d.x - s, d.y, base(d.x, d.side), d.side, TUNNEL_SKINS[LEVELS.grottoes[d.area].theme], this.t, d.used, mouthOnly);
+    if (!this.outside) return;
+    const x = this.outside.length + this.px + this.art.w - 2;
+    const y = this.tun!.lane[x];
+    if (y !== undefined && x - s < this.W + 4) drawPipe(c, x - s, y, base(x, 1), 1, TUNNEL_SKINS[this.outside.map.theme], this.t, false, mouthOnly);
+  }
+
   private drawPickups(c: Ctx): void {
+    for (const b of this.treasure.bricks) drawBrick(c, b.x - this.scroll, b.y - Math.round(3 * Math.sin((b.shake / 10) * Math.PI)), b.hit, this.t);
+    for (const d of this.treasure.doubloons) drawDoubloon(c, d.x - this.scroll, d.y, this.t);
     for (const coin of this.coins) drawCoin(c, coin.x, coin.y, this.t);
     for (const s of this.sparkles) {
       const r = 6 - Math.floor(s.life / 3);
@@ -836,6 +999,7 @@ export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () =>
     // `skill` makes it human: it misses some chances to act, and its aim drifts off the ideal line
     if (skill && skill.rnd() < skill.miss) return;
     if (skill) s.lane += skill.err * Math.sin(s.distance / 41) * Math.sin(s.distance / 17 + 1);
+    if (s.wish) s.lane = s.wish.y;
     const centre = s.y + s.h / 2;
     // over a hatch: sink until the dive can reach the floor from here, then take it
     const over = s.hatch && s.hatch.dx < 4 && s.hatch.dx + s.hatch.w > 4;
@@ -858,6 +1022,7 @@ export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () =>
     if (s.floor - cur > best[1] - best[0]) best = [cur, s.floor];
     target = (best[0] + best[1]) / 2;
   }
+  if (s.wish?.kind === 'portal' || (s.wish && s.wish.dx < 20)) target = s.wish.y;
   const mid = s.y + s.h / 2;
   if (mid > target + 2 && s.vy > -0.2) g.tap('up');
   else if (mid < target - Math.max(9, s.diveDepth * 0.6) && s.vy < 0.8) g.tap('down');
@@ -970,7 +1135,12 @@ export function renderTunnelStrip(canvas: HTMLCanvasElement, mapId: string, diff
   if (theme.dark) shown.forEach((s) => s.obstacle.glow?.(c, s.x, 1.2));
   for (const f of gen.flows) if (f.x < W) drawFlow(c, f.x, Math.min(W, f.x + f.w), 0, gen.ceil, gen.floor, f.force, 1.2);
   for (const h of gen.hatches) if (h.x < W) drawHatch(c, h.x, h.w, gen.floor[h.x], 1.2);
+  for (const d of gen.doors) if (d.x < W) drawPipe(c, d.x, d.y, d.side < 0 ? gen.ceil[d.x + 17] : gen.floor[d.x + 17], d.side, TUNNEL_SKINS[LEVELS.grottoes[d.area].theme], 1.2, false, false);
   for (const coin of gen.coins) if (coin.x < W) drawCoin(c, coin.x, coin.y, 1.2);
+  const gold = new Treasure(m, mulberry32(seed ^ 0x2f6e2b1), t.view);
+  gold.fill(gen);
+  for (const b of gold.bricks) if (b.x < W) drawBrick(c, b.x, b.y, false, 1.2);
+  for (const d of gold.doubloons) if (d.x < W) drawDoubloon(c, d.x, d.y, 1.2);
   c.fillStyle = 'rgba(255,255,255,.9)';
   for (let x = 0; x < W; x += 3) c.fillRect(x, Math.round(gen.lane[x]), 1, 1);
   c.font = '7px monospace';

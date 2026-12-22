@@ -85,8 +85,10 @@ A move: `move` (name), `weight`, optional `fromDistance`, `length`, `drift`, `di
 A dive that reaches a hatch during its `smash` steps breaks it. The game puts the main tunnel aside,
 builds the grotto from its own seed, and swaps back when `grotto.length` pixels are covered. The score counts
 distance through both. Any other touch of a hatch is a bump and never costs a life. A grotto is an
-ordinary map entry under `grottoes`, and must share `view`, `worldHeight` and `playerX` with the maps
-that use it.
+ordinary map entry under `grottoes`. It takes its `view`, `worldHeight` and `playerX` from the map it is
+entered from, so one area serves every map.
+
+Portals reuse the same swap: see [BONUSES.md](BONUSES.md).
 
 ## What the tests prove, and what they do not
 

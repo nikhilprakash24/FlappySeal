@@ -13,6 +13,8 @@
 
 import { LEVELS, type Difficulty, type MapConfig, type MoveEntry, type PieceEntry, type Range, type TunnelConfig } from './levels';
 
+import type { Door } from './treasure';
+
 export interface Box { x: number; y: number; w: number; h: number }
 /** The least the generator needs to know about an obstacle: its width and where it is solid over time. */
 export interface Solid { w: number; rects(t: number): Box[]; lead?: number }
@@ -61,6 +63,8 @@ export class TunnelGen<T extends Solid> {
   readonly coins: { x: number; y: number }[] = [];
   /** Cracked hatches in the floor, and stretches with a current. World x. */
   readonly hatches: { x: number; w: number }[] = [];
+  /** Pipes to other areas. */
+  readonly doors: Door[] = [];
   readonly flows: { x: number; w: number; force: number }[] = [];
   /** Where each move began, for previews and reports. */
   readonly log: { x: number; move: string }[] = [];
@@ -125,6 +129,15 @@ export class TunnelGen<T extends Solid> {
     return pool[pool.length - 1].entry;
   }
 
+  /** The next portal, if this stretch has reached it. Uses the hash, so portals do not disturb the other draws. */
+  private doorDue(x: number): { area: string; side: 1 | -1 } | null {
+    const k = this.doors.length;
+    const d = this.o.map.portals?.doors[k];
+    if (!d) return null;
+    const roll = hash(this.seed + 977 * (k + 1));
+    return x >= lerp(d.at[0], d.at[1], (roll % 1000) / 1000) ? { area: d.area, side: roll & 1024 ? 1 : -1 } : null;
+  }
+
   /** Makes sure the tunnel exists up to world column `until`. */
   ensure(until: number): void {
     while (this.x < until) this.segment();
@@ -134,8 +147,10 @@ export class TunnelGen<T extends Solid> {
     const t = this.t;
     const x0 = this.x;
     const first = x0 === 0;
+    const door = first ? null : this.doorDue(x0);
     const mv: MoveEntry = first
       ? { move: 'start', weight: 1, length: [t.view + 30, t.view + 30], obstacles: 0 }
+      : door ? { move: 'portal', weight: 1, length: [240, 240], open: [1.1, 1.1], obstacles: 0 }
       : this.pick(this.moveShares(x0));
     const len = Math.max(40, Math.round(this.range(mv.length ?? [140, 220])));
     this.log.push({ x: x0, move: mv.move });
@@ -262,6 +277,24 @@ export class TunnelGen<T extends Solid> {
       for (let i = hatch.i; i < hatch.i + hatch.w; i++) y = Math.max(y, this.floor[x0 + i]);
       for (let i = hatch.i; i < hatch.i + hatch.w; i++) this.floor[x0 + i] = y;
       this.hatches.push({ x: x0 + hatch.i, w: hatch.w });
+    }
+    if (door) {
+      // beside the corridor's middle, so it is entered on purpose, but still where the animal can follow
+      const x = x0 + Math.round(len * 0.6);
+      const lane = this.lane[x];
+      const off = Math.max(17, C / 2 - 2);
+      const fits = (s: number): boolean => lane + s * off - 14 >= 4 && lane + s * off + 14 <= H - 4;
+      const side = fits(door.side) ? door.side : door.side > 0 ? -1 : 1;
+      const y = lane + side * off;
+      // cut the rock back round the mouth, easing in and out; only ever outward
+      for (let i = -40; i <= 40; i++) {
+        const give = 14 - 14 * smooth(clamp((Math.abs(i) - 12) / 28, 0, 1));
+        const wx = x + i;
+        if (give <= 0) continue;
+        if (side > 0) this.floor[wx] = Math.max(this.floor[wx], Math.min(H - 1, Math.round(y + give)));
+        else this.ceil[wx] = Math.min(this.ceil[wx], Math.max(1, Math.round(y - give)));
+      }
+      this.doors.push({ x, y, side, area: door.area, lane, used: false });
     }
     if (mv.flow) this.flows.push({ x: x0, w: len, force: this.range(mv.flow) });
     if (mv.coinLine) {

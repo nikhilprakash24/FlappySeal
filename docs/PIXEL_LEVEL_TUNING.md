@@ -6,6 +6,7 @@ differently. No code changes are needed to retune a map, add a difficulty, or ad
 reuses existing art.
 
 Animals, dives and hitboxes live in `animals.json`: see [ANIMALS_AND_DIVES.md](ANIMALS_AND_DIVES.md).
+Doubloons, bricks and portals: see [BONUSES.md](BONUSES.md).
 Tunnel maps have extra fields: see [TUNNEL_ALGORITHMS.md](TUNNEL_ALGORITHMS.md).
 
 All distances are in game pixels. Open-water maps show 78 game pixels across; the screen is roughly 120 to 184 tall
@@ -27,7 +28,7 @@ Every draw uses one seeded random generator per run, so a run can be reproduced 
 
 | Map | Kind | Lives | What it is about |
 | --- | --- | --- | --- |
-| `cave` Sea Cave, `trench` Deep Trench | Tunnel | 1, 3 | The first two tunnels, unchanged |
+| `cave` Sea Cave, `trench` Deep Trench | Tunnel | 1, 3 | The first two tunnels, now with hatches |
 | `kelp` Kelp Forest | Tunnel | 2 | Rolling waves, surges, wide rooms |
 | `glacier` Glacier Rift | Tunnel | 1 | Sharp zigzags and ice teeth |
 | `volcano` Ember Vents | Tunnel | 2 | Ledges and rising currents |

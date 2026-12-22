@@ -9,7 +9,7 @@ is built for what the animal can do, and scores stay comparable between a new an
 
 A run gives XP to the animal that swam it.
 
-`XP = (points x 1 + coins x 2 + grottoes x 15) x difficulty` (easy 0.8, normal 1, hard 1.3)
+`XP = (points x 1 + coins x 2 + doubloons x 10 + portals x 10 + grottoes x 15) x difficulty` (easy 0.8, normal 1, hard 1.3)
 
 Going from level L to the next costs `30 x L^1.4`, up to level 20:
 

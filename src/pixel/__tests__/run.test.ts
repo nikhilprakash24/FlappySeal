@@ -36,6 +36,8 @@ describe('whole runs with the real game', () => {
 
   it('touching a hatch without diving never costs a life', () => {
     let touched = 0;
+    const portals = LEVELS.maps.kelp.portals;
+    delete LEVELS.maps.kelp.portals;                                       // only hatches here, so more of them are met
     for (let seed = 1; seed <= 40; seed++) {
       const g = game();
       g.start('seal', 'kelp', 'easy', seed, false);
@@ -51,6 +53,7 @@ describe('whole runs with the real game', () => {
         } else { if (!(s.hatch && s.hatch.dx < 30 && s.hatch.dx > -60)) botStep(g); else if (s.y + s.h / 2 > s.lane! + 2 && s.vy > -0.2) g.tap('up'); g.step(); }
       }
     }
+    LEVELS.maps.kelp.portals = portals;
     expect(touched).toBeGreaterThan(3);
   }, 60000);
 

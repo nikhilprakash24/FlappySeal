@@ -336,3 +336,46 @@ export function drawBoxes(c: Ctx, boxes: Rect[], color: string): void {
     c.fillRect(x, y, w, 1); c.fillRect(x, y + h - 1, w, 1); c.fillRect(x, y, 1, h); c.fillRect(x + w - 1, y, 1, h);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Doubloons, bricks, pipes
+// ---------------------------------------------------------------------------
+
+/** A big old gold piece with a crown stamp and a passing glint: clearly not a coin. */
+export function drawDoubloon(c: Ctx, sx: number, sy: number, t: number): void {
+  const X = Math.round(sx), Y = Math.round(sy + Math.sin(t * 3 + sx * 0.05));
+  [2, 3, 4, 5, 5, 5, 5, 5, 4, 3, 2].forEach((w, i) => R(c, INK, X - w, Y - 5 + i, w * 2 + 1, 1));
+  [2, 3, 4, 4, 4, 4, 4, 3, 2].forEach((w, i) => { R(c, i < 4 ? '#ffd84a' : '#f0b41e', X - w, Y - 4 + i, w * 2 + 1, 1); R(c, '#b9790c', X + w, Y - 4 + i); });
+  R(c, '#8a5605', X - 2, Y + 1, 5, 1); for (const k of [-2, 0, 2]) R(c, '#8a5605', X + k, Y - 1, 1, 2);
+  const g = Math.floor(mod(t * 9, 26)) - 4;
+  if (g < 5) { R(c, '#ffffff', X + g, Y - 3 + Math.abs(g) % 2, 1, 3); R(c, '#ffffff', X + 4, Y - 6, 1, 1); R(c, '#fff3a0', X + 3, Y - 5, 3, 1); }
+}
+
+/** A carved stone block. Bright with a shell mark until it is bumped, dull and cracked afterwards. */
+export function drawBrick(c: Ctx, sx: number, sy: number, hit: boolean, t: number): void {
+  const X = Math.round(sx), Y = Math.round(sy);
+  const [base, top, low, mark] = hit ? ['#6f7480', '#8d929e', '#4c505b', '#4c505b'] : ['#e08a3c', '#ffc27a', '#9a4f1c', Math.floor(t * 3) % 4 === 0 ? '#ffffff' : '#fff0c2'];
+  R(c, INK, X - 1, Y - 1, 12, 11); R(c, base, X, Y, 10, 9); R(c, top, X, Y, 10, 1); R(c, top, X, Y, 1, 9); R(c, low, X, Y + 8, 10, 1); R(c, low, X + 9, Y, 1, 9);
+  if (hit) { R(c, mark, X + 3, Y + 1, 1, 3); R(c, mark, X + 4, Y + 4, 1, 2); R(c, mark, X + 6, Y + 5, 1, 3); return; }
+  for (let i = 0; i < 5; i++) { const w = 2 - Math.abs(i - 2); R(c, mark, X + 4 - w, Y + 2 + i, w * 2 + 2, 1); }      // a diamond
+  R(c, low, X + 4, Y + 4, 2, 1);
+}
+
+/** A pipe with its mouth facing the swimmer, bending into the floor or the roof. Coloured by where it leads. */
+export function drawPipe(c: Ctx, sx: number, y: number, base: number, side: 1 | -1, skin: TunnelSkin, t: number, used: boolean, mouthOnly: boolean): void {
+  const X = Math.round(sx), Y = Math.round(y);
+  const [col, light, dark] = used ? ['#5a6070', '#7d8494', '#3a3f4c'] : [skin.base, skin.light, skin.dark];
+  if (!mouthOnly) {
+    const end = Math.round(base) + side * 6;
+    const from = side > 0 ? Y - 10 : end;
+    const n = Math.abs(end - Y) + 10;
+    R(c, INK, X + 7, from - (side > 0 ? 1 : 0), 20, n + 1); R(c, col, X + 8, from, 18, n); R(c, light, X + 10, from, 3, n); R(c, dark, X + 21, from, 5, n);
+    R(c, INK, X + 4, Y - 11, 16, 22); R(c, col, X + 4, Y - 10, 16, 20); R(c, light, X + 4, Y - 8, 14, 3); R(c, dark, X + 4, Y + 5, 12, 5);
+  }
+  R(c, INK, X - 1, Y - 13, 8, 26); R(c, col, X, Y - 12, 6, 24); R(c, light, X, Y - 10, 6, 3); R(c, dark, X, Y + 6, 6, 5);
+  R(c, INK, X, Y - 9, 4, 18);
+  if (used) return;
+  for (let i = 0; i < 4; i++) { const k = mod(t * 14 + i * 5, 18); R(c, i % 2 ? '#ffffff' : light, X + (i % 3), Y - 9 + k, 1, 2); }
+  // bubbles drawn toward the mouth say "in here"
+  for (let i = 0; i < 4; i++) { const u = mod(t * 0.9 + i / 4, 1); R(c, '#ffffff', X - 3 - (1 - u) * 13, Y + ((i * 7) % 13 - 6) * (1 - u * 0.6), u > 0.5 ? 1 : 2, u > 0.5 ? 1 : 2); }
+}

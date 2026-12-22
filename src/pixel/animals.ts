@@ -32,7 +32,7 @@ export interface AnimalConfig {
 }
 
 export interface Progression {
-  xp: { perPoint: number; perCoin: number; perGrotto: number; difficulty: Record<string, number> };
+  xp: { perPoint: number; perCoin: number; perGrotto: number; perPortal?: number; perDoubloon?: number; difficulty: Record<string, number> };
   curve: { base: number; growth: number; maxLevel: number };
   perks: { mercySecondsPerLevel: number; cooldownCutPerLevel: number };
 }

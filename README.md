@@ -20,6 +20,7 @@ own dives, levelling, and hatches that lead to bonus grottoes. The Phaser versio
 | --- | --- |
 | [Maps and tuning](docs/PIXEL_LEVEL_TUNING.md) | Every number in `levels.json` |
 | [Animals, dives, hitboxes](docs/ANIMALS_AND_DIVES.md) | Adding an animal |
+| [Doubloons, bricks, portals](docs/BONUSES.md) | Bonuses and the seven areas |
 | [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
 | [Improvements](docs/IMPROVEMENTS.md) | Grottoes, and two proposals |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |

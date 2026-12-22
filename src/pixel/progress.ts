@@ -8,7 +8,7 @@
 import { ROSTER, animal, playableIds, type AnimalId } from './animals';
 
 export interface Save { v: 1; xp: Record<AnimalId, number> }
-export interface RunResult { score: number; coins: number; grottoes: number; difficulty: string }
+export interface RunResult { score: number; coins: number; grottoes: number; difficulty: string; portals?: number; doubloons?: number }
 export interface Perks { mercySeconds: number; cooldownScale: number }
 
 const KEY = 'flappyseal_px_progress';
@@ -29,7 +29,7 @@ export function levelFor(xp: number): { level: number; into: number; need: numbe
 
 export function xpForRun(run: RunResult): number {
   const x = ROSTER.progression.xp;
-  return Math.round((run.score * x.perPoint + run.coins * x.perCoin + run.grottoes * x.perGrotto) * (x.difficulty[run.difficulty] ?? 1));
+  return Math.round((run.score * x.perPoint + run.coins * x.perCoin + run.grottoes * x.perGrotto + (run.portals ?? 0) * (x.perPortal ?? 0) + (run.doubloons ?? 0) * (x.perDoubloon ?? 0)) * (x.difficulty[run.difficulty] ?? 1));
 }
 
 export function perksAt(level: number): Perks {

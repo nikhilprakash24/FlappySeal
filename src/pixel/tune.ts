@@ -279,7 +279,7 @@ function buildControls(): void {
     knob('Currents', 'Multiplies the chance of currents.', d, 'currents', 0, 2.5, 0.05),
   );
 
-  const shared = [...animalCards(), feelCard(), levellingCard()];
+  const shared = [treasureCard(), portalCard(), ...animalCards(), feelCard(), levellingCard()];
   const tn = tunnelOf() as unknown as Record<string, Bag> | undefined;
   if (!tn) { left.replaceChildren(fair, forgive, pace, mix, cur, coins, diff, ...shared); return; }
   const tb = tn as unknown as Bag;
@@ -323,6 +323,41 @@ function buildControls(): void {
   const moves = card('Tunnel moves', `${mapName} · each stretch of tunnel is one move, drawn by weight`);
   for (const mv of LEVELS.maps[view.map].tunnel!.moves) moves.append(pieceCard(mv as unknown as Bag));
   left.replaceChildren(view2, shape, moves, ...grottoCard(), mix, coins, forgive, score, fair, diff, ...shared);
+}
+
+function treasureCard(): HTMLElement {
+  const t = LEVELS.treasure as unknown as Record<string, Bag>;
+  const c = card('Doubloons and bricks', 'shared by every map; an area may carry its own numbers');
+  c.append(
+    rangeKnob('Distance between doubloons (px)', '0 to 0 turns them off.', t.doubloon, 'every', 0, 6000, 10),
+    knob('Points per doubloon', 'Added to the score.', t.doubloon, 'points', 0, 50, 1),
+    rangeKnob('Off the path (0-1)', '0 sits on the safe path, 1 at the edge of the clear corridor.', t.doubloon, 'risk', 0, 1, 0.05),
+    rangeKnob('Distance between brick rows (px)', '0 to 0 turns them off.', t.brick, 'every', 0, 6000, 10),
+    rangeKnob('Bricks in a row', '', t.brick, 'row', 1, 6, 1),
+    knob('Points per brick', 'Every brick pays this once, whether or not something pops out.', t.brick, 'points', 0, 20, 1),
+    knob('Chance a doubloon pops out', '0 never, 1 always.', t.brick, 'popChance', 0, 1, 0.01),
+    knob('How far in front it lands (px)', '', t.brick, 'ahead', 20, 120, 1),
+    knob('Knock-back', 'Share of a push the animal gets from a bump.', t.brick, 'bounce', 0, 1, 0.05));
+  return c;
+}
+
+function portalCard(): HTMLElement {
+  const m = LEVELS.maps[view.map];
+  const c = card('Portals', `${m.name} · each door is met once per run, in this order`);
+  if (!m.portals) { c.append(el('p', 'note', 'This map has none.')); return c; }
+  m.portals.doors.forEach((d, i) => {
+    const box = el('div', 'knob');
+    const pick = el('select');
+    for (const id of Object.keys(LEVELS.grottoes)) { const o = el('option', '', LEVELS.grottoes[id].name); o.value = id; pick.append(o); }
+    pick.value = d.area;
+    pick.setAttribute('aria-label', `Portal ${i + 1} leads to`);
+    pick.addEventListener('change', () => { d.area = pick.value; changed(); });
+    box.append(el('label', '', `Portal ${i + 1} leads to`), pick);
+    c.append(box, rangeKnob(`Portal ${i + 1} appears at (px)`, 'Distance into the run.', d as unknown as Bag, 'at', 0, 30000, 50));
+  });
+  c.append(knob('Time in the area (px)', 'Distance swum there before coming back.', m.portals as unknown as Bag, 'length', 200, 2000, 10));
+  if (m.tunnel) c.append(rangeKnob('Comes out further on (px)', '0 to 0 comes back to where it went in.', m.portals as unknown as Bag, 'forward', 0, 3000, 10));
+  return c;
 }
 
 /** The bonus passage under this map's hatches. */
@@ -433,6 +468,8 @@ function levellingCard(): HTMLElement {
     knob('XP per point', '', p.xp as unknown as Bag, 'perPoint', 0, 10, 0.5),
     knob('XP per coin', '', p.xp as unknown as Bag, 'perCoin', 0, 10, 0.5),
     knob('XP per grotto', '', p.xp as unknown as Bag, 'perGrotto', 0, 100, 1),
+    knob('XP per portal', '', p.xp as unknown as Bag, 'perPortal', 0, 100, 1),
+    knob('XP per doubloon', '', p.xp as unknown as Bag, 'perDoubloon', 0, 100, 1),
     knob('XP for the first level-up', 'Later levels cost this times the level raised to the growth below.', p.curve as unknown as Bag, 'base', 5, 200, 1),
     knob('Growth', '1 is a straight line; higher makes late levels slower.', p.curve as unknown as Bag, 'growth', 1, 2.5, 0.05),
     knob('Top level', '', p.curve as unknown as Bag, 'maxLevel', 2, 50, 1),

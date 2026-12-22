@@ -96,8 +96,28 @@ export interface MapConfig {
   coins: { chance: number; from?: number; count: Range; step: number; risk: Range };
   /** Present on tunnel maps; open-water (classic) maps leave it out. */
   tunnel?: TunnelConfig;
+  /** Pipes that lead to other areas and back. */
+  portals?: PortalConfig;
+  /** This map's own numbers for doubloons and bricks, on top of the shared `treasure`. */
+  treasure?: { doubloon?: Partial<TreasureConfig['doubloon']>; brick?: Partial<TreasureConfig['brick']> };
   /** Which grotto lies under this map's hatches, and how long it is. */
   grotto?: { id: string; length: number };
+}
+
+export interface PortalConfig {
+  /** Each door is met once per run, in this order. `at` is the distance at which it may appear. */
+  doors: { area: string; at: Range }[];
+  /** Pixels swum in the area before coming back. */
+  length: number;
+  /** Pixels further on that the animal comes out. 0, 0 is where it went in. Tunnel maps only. */
+  forward: Range;
+}
+
+export interface TreasureConfig {
+  /** `every`: pixels between them, 0 is off. `points`: added to the score. `risk`: 0 on the safe path, 1 at the edge of the clear corridor. */
+  doubloon: { every: Range; points: number; risk: Range };
+  /** `row`: bricks side by side. `popChance`: how often a bump sends out a doubloon. `ahead`: how far in front it lands. `bounce`: knock-back as a share of a push. */
+  brick: { every: Range; row: Range; points: number; popChance: number; ahead: number; bounce: number };
 }
 
 export interface Difficulty {
@@ -137,7 +157,8 @@ export interface Feel {
 
 export interface LevelFile {
   feel: Feel;
-  /** Bonus passages reached through hatches. Same fields as a map; every one is a tunnel. */
+  treasure: TreasureConfig;
+  /** Areas reached through hatches and portals. Same fields as a map; every one is a tunnel, shown at the size of the map it is entered from. */
   grottoes: Record<string, MapConfig>;
   fairness: { reach: number; floatClearance: number };
   difficulties: Record<string, Difficulty>;
@@ -153,7 +174,7 @@ function load(): LevelFile {
       // settings saved before a field, map or grotto existed keep working: the shipped ones fill the holes
       const base = JSON.parse(JSON.stringify(raw)) as LevelFile;
       const mine = JSON.parse(saved) as LevelFile;
-      return { ...base, ...mine, feel: { ...base.feel, ...mine.feel }, maps: { ...base.maps, ...mine.maps }, grottoes: { ...base.grottoes, ...mine.grottoes } };
+      return { ...base, ...mine, feel: { ...base.feel, ...mine.feel }, maps: { ...base.maps, ...Object.fromEntries(Object.entries(mine.maps).map(([id, m]) => [id, { ...base.maps[id], ...m }])) }, grottoes: { ...base.grottoes, ...mine.grottoes } };
     }
   } catch { /* no storage, or a bad override: fall back to the shipped file */ }
   return JSON.parse(JSON.stringify(raw)) as LevelFile;
@@ -200,8 +221,12 @@ export function levelProblems(knownPieces: string[], knownThemes: string[], file
     if (m.grotto) {
       const g = file.grottoes[m.grotto.id];
       if (!g?.tunnel) out.push(`${id}: unknown grotto "${m.grotto.id}"`);
-      else if (!m.tunnel || g.tunnel.view !== m.tunnel.view || g.tunnel.worldHeight !== m.tunnel.worldHeight || g.tunnel.playerX !== m.tunnel.playerX) out.push(`${id}: its grotto must share its view, worldHeight and playerX`);
+      else if (!m.tunnel) out.push(`${id}: only tunnel maps can have a grotto under a hatch`);
     }
+    m.portals?.doors.forEach((d, i, all) => {
+      if (!file.grottoes[d.area]?.tunnel) out.push(`${id}: portal ${i + 1} leads to unknown area "${d.area}"`);
+      if (d.at[0] > d.at[1] || (i > 0 && d.at[0] < all[i - 1].at[1])) out.push(`${id}: portal ${i + 1} must come after the one before it`);
+    });
     for (const mv of m.tunnel?.moves ?? []) {
       if (mv.hatch && !m.grotto) out.push(`${id}: move "${mv.move}" has a hatch but the map names no grotto`);
       if (mv.flow && Math.max(...mv.flow.map(Math.abs)) > file.feel.gravity * 0.6 + 1e-9) out.push(`${id}: move "${mv.move}" has a flow stronger than 0.6 of gravity`);

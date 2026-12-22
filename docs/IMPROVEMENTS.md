@@ -4,10 +4,12 @@ The first is built. The other two are proposals.
 
 ## 1. Breakthrough dives and grottoes (built)
 
+Hatches now appear on all eight tunnel maps. Portals, doubloons and bricks came next: see [BONUSES.md](BONUSES.md).
+
 **The problem.** The dive button had little to do. Gravity already takes the animal down, so a good
 player could nearly ignore half the controls, and every animal's dive did the same thing.
 
-**What it is.** On the six new maps a cracked hatch sometimes appears in the floor, with arrows above
+**What it is.** On tunnel maps a cracked hatch sometimes appears in the floor, with arrows above
 it. Dive into it and it breaks: the animal drops into a grotto, a short passage lined with coins where
 rock cannot hurt. The passage then rejoins the tunnel where it was left.
 
@@ -23,8 +25,6 @@ close already. That gives a reason to own and learn more than one animal.
 - Returning gives 1.2 s of safety.
 
 **Turning it off or on.** A hatch is one row in a map's `moves`; set its `weight` to 0 to remove it.
-Sea Cave and Deep Trench have none, so they still play the tunnels they had. To add hatches there, add
-a `grotto` and copy a `hatch` row from Kelp Forest.
 
 **Next steps for it.** More than one grotto type (`grottoes` in `levels.json` already allows it), a rare
 one with something other than coins, and sound when a hatch breaks.
