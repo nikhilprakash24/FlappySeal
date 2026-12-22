@@ -11,8 +11,13 @@
    ```
 
    The tests also check the docs: every map, animal, area, obstacle and field must be mentioned in its guide, and links must work.
-4. Play one run on a phone-sized screen on a tunnel map and on an open-water map.
-5. Commit, then tag it: `git tag -a v1.0.0 -m "Version 1.0.0"` and push the tag.
+4. Play one run on a phone-sized screen in each mode, on a tunnel map and on an open-water map.
+5. Commit, then `git tag -a vX.Y.Z -m "FlappySeal X.Y.Z"`.
+6. `npm run publish:site` tests, builds, and adds the release to the local `gh-pages` branch.
+7. `git push origin vX.Y.Z gh-pages`, then create the GitHub release from the tag.
+
+The site root is always the newest release. Each `/vX.Y.Z/` folder is frozen: the script refuses to
+replace one. Pages is served from the `gh-pages` branch, `/ (root)`.
 
 ## Never break
 

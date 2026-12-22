@@ -5,14 +5,13 @@
 
 import './tune.css';
 import { PIECES, THEMES, type AnimalId } from './art';
-import { Game, Generator, animalPhysics, botStep, makeTunnel, mulberry32, renderRunStrip, renderTunnelStrip } from './game';
+import { Game, Generator, animalPhysics, botStep, makeTunnel, mapFor, mulberry32, renderRunStrip, renderTunnelStrip } from './game';
 import { animalArt } from './art';
 import { ROSTER, animal, animalProblems, clearAnimalOverride, playableIds, replaceRoster, saveAnimalOverride, usingAnimalOverride } from './animals';
 import { diveSvg } from './dive';
 import {
   LEVELS, SHIPPED_LEVELS, clearOverride, mergeLevels, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
-  type Range,
-} from './levels';
+  type Range, type Style } from './levels';
 
 type Bag = Record<string, unknown>;
 const nameOf = (id: AnimalId): string => { const n = animal(id).name; return n[0] + n.slice(1).toLowerCase(); };
@@ -27,6 +26,7 @@ const view = {
   seed: 7,
   skill: 'average' as keyof typeof SKILLS,
   boxes: false,
+  style: 'arcade' as Style,
 };
 const tunnelOf = (): import('./levels').TunnelConfig | undefined => LEVELS.maps[view.map]?.tunnel;
 
@@ -201,6 +201,7 @@ root.append(wrap);
 function buildControls(): void {
   bar.replaceChildren(
     seg('Level', mapIds(), (m) => LEVELS.maps[m].name, () => view.map, (m) => { view.map = m; }),
+    seg('Mode', ['arcade', 'swim'] as Style[], (s) => (s === 'swim' ? 'Swim' : 'Arcade'), () => view.style, (s) => { view.style = s; }),
     seg('Difficulty', difficultyIds(), (d) => LEVELS.difficulties[d].name, () => view.diff, (d) => { view.diff = d; }),
     seg('Animal', playableIds(), nameOf, () => view.animal, (a) => { view.animal = a; }),
   );
@@ -279,7 +280,7 @@ function buildControls(): void {
     knob('Currents', 'Multiplies the chance of currents.', d, 'currents', 0, 2.5, 0.05),
   );
 
-  const shared = [treasureCard(), portalCard(), ...animalCards(), feelCard(), levellingCard()];
+  const shared = [swimCard(), rideCard(), treasureCard(), portalCard(), ...animalCards(), feelCard(), levellingCard()];
   const tn = tunnelOf() as unknown as Record<string, Bag> | undefined;
   if (!tn) { left.replaceChildren(fair, forgive, pace, mix, cur, coins, diff, ...shared); return; }
   const tb = tn as unknown as Bag;
@@ -447,6 +448,35 @@ function animalCards(): HTMLElement[] {
   return [swim, dive, solid];
 }
 
+function swimCard(): HTMLElement {
+  const w = LEVELS.swim as unknown as Bag;
+  const c = card('Swim mode', 'shared by every map · used when Mode is Swim');
+  c.append(
+    knob('Rise when idle', 'Added to the rising speed each step when nothing is pressed.', w, 'lift', 0, 0.05, 0.002),
+    knob('Water drag', 'Share of speed kept each step. Lower stops sooner.', w, 'drag', 0.85, 0.99, 0.005),
+    knob('Stroke', 'Speed of one tap up.', w, 'stroke', 0.4, 3, 0.05),
+    knob('Hold', 'Rising speed while the left side is held.', w, 'hold', 0.2, 2, 0.05),
+    knob('Dive push', 'Speed of a plain dive. Dives with a pattern keep their own.', w, 'dive', 0.6, 3.5, 0.05),
+    knob('Dive patterns', 'Multiplier on the speed of dives that follow a pattern.', w, 'pattern', 0.3, 1.5, 0.05),
+    knob('Rise after a dive', 'Share kept of the climb that ends some dives.', w, 'rebound', 0, 1, 0.05),
+    knob('Share of currents felt', 'There is no gravity to hold against, so currents carry further here.', w, 'current', 0, 1, 0.05),
+    knob('Extra room', 'Multiplier on the clear corridor.', w, 'gap', 0.8, 1.5, 0.01),
+  );
+  return c;
+}
+
+function rideCard(): HTMLElement {
+  const r = LEVELS.ride as unknown as Bag;
+  const c = card('Dives and currents', 'both modes · every map');
+  c.append(
+    knob('Points for a ride', 'Paid once per sinking current.', r, 'points', 0, 20, 1),
+    knob('Speed while riding', 'Multiplier.', r, 'surge', 1, 2, 0.05),
+    knob('Steps before it counts', 'How long the dive must last inside the current.', r, 'after', 1, 40, 1),
+    knob('Rising water felt in a dive', 'Share of a rising current that still pushes. Lower cuts through more easily.', r, 'cut', 0, 1, 0.05),
+  );
+  return c;
+}
+
 function feelCard(): HTMLElement {
   const f = LEVELS.feel as unknown as Bag;
   const c = card('Feel', 'shared by every animal and level');
@@ -564,7 +594,7 @@ picker.type = 'file'; picker.accept = '.json,application/json'; picker.hidden = 
 const cp = el('button', '', 'Copy proposal');
 cp.type = 'button';
 sendRow.append(who, cp, dl, up, picker);
-const proposalText = (): string => JSON.stringify({ format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, seed: view.seed, simulation: simNote.textContent, runs: playRuns, levels: LEVELS, animals: ROSTER }, null, 2);
+const proposalText = (): string => JSON.stringify({ format: 'flappyseal-proposal/1', author: who.value.trim(), note: note.value.trim(), map: view.map, difficulty: view.diff, animal: view.animal, style: view.style, seed: view.seed, simulation: simNote.textContent, runs: playRuns, levels: LEVELS, animals: ROSTER }, null, 2);
 cp.addEventListener('click', () => {
   json.value = proposalText();
   json.select();
@@ -608,7 +638,7 @@ function generator(): Generator {
 
 function drawPreview(): void {
   if (tunnelOf()) {
-    const gen = renderTunnelStrip(stripCanvas, view.map, view.diff, view.animal, view.seed, 2200);
+    const gen = renderTunnelStrip(stripCanvas, view.map, view.diff, view.animal, view.seed, 2200, view.style);
     stripCanvas.style.width = `${stripCanvas.width * 2}px`;
     stripCanvas.style.height = `${stripCanvas.height * 2}px`;
     legend.replaceChildren(
@@ -641,7 +671,7 @@ function shareRow(name: string, share: number, hazard: boolean): HTMLElement {
 
 function drawMix(): void {
   if (tunnelOf()) {
-    const g = makeTunnel(LEVELS.maps[view.map], LEVELS.difficulties[view.diff], view.animal, view.seed);
+    const g = makeTunnel(mapFor(LEVELS.maps[view.map], view.style), LEVELS.difficulties[view.diff], view.animal, view.seed);
     mixRows.replaceChildren(el('h3', '', 'Obstacles'));
     for (const s of g.pieceShares(99).sort((a, b) => b.share - a.share)) mixRows.append(shareRow(PIECE_NAMES[s.entry.piece] ?? s.entry.piece, s.share, s.entry.hazard === true));
     mixRows.append(el('h3', '', 'Tunnel moves'));
@@ -671,7 +701,7 @@ function drawMix(): void {
 function drawCurves(): void {
   const tn = tunnelOf();
   if (tn) {
-    const g = makeTunnel(LEVELS.maps[view.map], LEVELS.difficulties[view.diff], view.animal, view.seed);
+    const g = makeTunnel(mapFor(LEVELS.maps[view.map], view.style), LEVELS.difficulties[view.diff], view.animal, view.seed);
     const far = tn.rampDistance * 1.25;
     const K = 50;
     const at = (f: (d: number) => number): number[] => Array.from({ length: K + 1 }, (_, i) => f((i / K) * far));
@@ -729,7 +759,7 @@ function runSim(): void {
     while (i < runs && performance.now() < until) {
       over = false;
       g.resize(tunnel ? tunnel.worldHeight : PREVIEW_H);
-      g.start(view.animal, view.map, view.diff, 1000 + i * 7919, false);
+      g.start(view.animal, view.map, view.diff, 1000 + i * 7919, false, undefined, view.style);
       let steps = 0;
       while (!over && steps++ < 60 * 240 && g.debugState().score < cap) { botStep(g, skill); g.step(); }
       const s = g.debugState();
@@ -790,10 +820,10 @@ const play = new Game(playCanvas, PREVIEW_H, {
 function restartPlay(): void {
   playCoins = 0;
   play.resize(tunnelOf() ? tunnelOf()!.worldHeight : PREVIEW_H);
-  play.start(view.animal, view.map, view.diff);
+  play.start(view.animal, view.map, view.diff, undefined, true, undefined, view.style);
   playCanvas.style.width = `${playCanvas.width * 2}px`;
   playScore.textContent = '';
-  playInfo.textContent = 'Tap the left half to swim up, the right half to dive.';
+  playInfo.textContent = view.style === 'swim' ? 'Hold the left half to rise, tap the right half to dive, tap left to pull out.' : 'Tap the left half to swim up, the right half to dive.';
 }
 
 playCanvas.addEventListener('pointerdown', (e) => {
@@ -804,9 +834,13 @@ playCanvas.addEventListener('pointerdown', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  if (e.repeat && view.style === 'swim') return;
   if (['ArrowUp', 'w', 'W'].includes(e.key)) { e.preventDefault(); play.tap('up'); }
   if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); play.tap('down'); }
 });
+window.addEventListener('pointerup', () => play.release());
+window.addEventListener('pointercancel', () => play.release());
+window.addEventListener('keyup', () => play.release());
 playAgain.addEventListener('click', restartPlay);
 
 /* ---------- save ---------- */

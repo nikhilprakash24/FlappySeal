@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { quiet } from './headless';
+import { playableIds } from '../animals';
+import { botStep, Game, makeTunnel, mapFor } from '../game';
+import { LEVELS, mapIds, mergeLevels, SHIPPED_LEVELS, type Style } from '../levels';
+import { firstBlockedColumn } from '../tunnel';
+
+const make = (map: string, animal: string, seed: number, style: Style): Game => {
+  const g = new Game(document.createElement('canvas'), LEVELS.maps[map].tunnel ? 240 : 150, quiet);
+  g.start(animal, map, 'easy', seed, false, undefined, style);
+  return g;
+};
+const tunnels = mapIds().filter((id) => LEVELS.maps[id].tunnel);
+const inputs = (map: string, animal: string, style: Style): { up: number; down: number; steps: number; rides: number } => {
+  const g = make(map, animal, 11, style);
+  const n = { up: 0, down: 0, steps: 0, rides: 0 };
+  const tap = g.tap.bind(g);
+  g.tap = (d) => { if (d === 'up') n.up++; else n.down++; tap(d); };
+  while (n.steps < 3000 && g.debugState().state !== 'over') { botStep(g); g.step(); n.steps++; }
+  n.rides = g.tally().rides;
+  return n;
+};
+
+describe('swim mode', () => {
+  it('with nothing pressed the animal drifts up slowly; in arcade it falls', () => {
+    const drift = (style: Style): number => {
+      const g = make('cave', 'seal', 3, style);
+      g.tap('up'); g.release();
+      for (let i = 0; i < 45; i++) g.step();
+      const y = g.debugState().y;
+      for (let i = 0; i < 15; i++) g.step();
+      return g.debugState().y - y;
+    };
+    expect(drift('swim')).toBeLessThan(0);
+    expect(drift('swim')).toBeGreaterThan(-6);
+    expect(drift('arcade')).toBeGreaterThan(6);
+  });
+
+  it('every dive takes the animal down, and a tap levels it off', () => {
+    for (const animal of playableIds()) {
+      const g = make('cave', animal, 3, 'swim');
+      g.tap('up'); g.release();
+      for (let i = 0; i < 6; i++) g.step();
+      g.tap('down');
+      let s = g.debugState();
+      const top = s.y;
+      while (s.locked || s.y < top + 5) { g.step(); s = g.debugState(); if (!s.diving) break; }
+      expect(s.y, animal).toBeGreaterThan(top + 4);
+      g.tap('up'); g.release();
+      const at = g.debugState().y;
+      for (let i = 0; i < 6; i++) g.step();
+      expect(Math.abs(g.debugState().y - at), animal).toBeLessThan(6);
+    }
+  });
+
+  it('needs fewer taps and more dives than arcade, for every animal', () => {
+    for (const animal of playableIds()) {
+      const sum = (style: Style): { taps: number; dives: number } => ['cave', 'kelp', 'moon'].map((m) => inputs(m, animal, style))
+        .reduce((a, n) => ({ taps: a.taps + ((n.up + n.down) / n.steps) * 1000, dives: a.dives + n.down / (n.up + n.down) }), { taps: 0, dives: 0 });
+      const swim = sum('swim');
+      const arcade = sum('arcade');
+      expect(swim.taps, animal).toBeLessThan(arcade.taps);
+      expect(swim.dives, animal).toBeGreaterThan(arcade.dives);
+    }
+  }, 60000);
+
+  it('its extra tunnel stretches keep a safe path open', () => {
+    for (const map of tunnels) for (const diff of Object.values(LEVELS.difficulties)) for (let seed = 1; seed <= 6; seed++) {
+      const gen = makeTunnel(mapFor(LEVELS.maps[map], 'swim'), diff, 'sealion', seed);
+      gen.ensure(8000);
+      expect(firstBlockedColumn(gen.ceil, gen.floor, (x) => gen.slopeAt(x) + 1e-9, (x) => gen.corridorAt(x), gen.lane[0]), `${map} ${seed}`).toBe(-1);
+    }
+  }, 60000);
+});
+
+describe('currents', () => {
+  it('every map has rising and sinking currents, and they can all be ridden', () => {
+    for (const id of mapIds()) {
+      const m = LEVELS.maps[id];
+      const flows = m.tunnel?.moves.flatMap((mv) => (mv.flow ? [mv.flow] : []));
+      if (flows) { expect(flows.some((f) => f[0] < 0), id).toBe(true); expect(flows.some((f) => f[1] > 0), id).toBe(true); }
+      else { expect(m.currents.chance, id).toBeGreaterThan(0); expect(m.currents.upChance, id).toBeLessThan(1); }
+    }
+    for (const style of ['arcade', 'swim'] as Style[]) {
+      expect(['moon', 'kelp', 'volcano'].reduce((n, m) => n + inputs(m, 'seal', style).rides, 0), style).toBeGreaterThan(0);
+    }
+  }, 60000);
+
+  it('a saved tuning file from before swim mode still loads', () => {
+    const old = JSON.parse(JSON.stringify(SHIPPED_LEVELS)) as Record<string, unknown>;
+    delete old.swim; delete old.ride;
+    const merged = mergeLevels(SHIPPED_LEVELS, old as never);
+    expect(merged.swim).toEqual(SHIPPED_LEVELS.swim);
+    expect(merged.ride).toEqual(SHIPPED_LEVELS.ride);
+  });
+});

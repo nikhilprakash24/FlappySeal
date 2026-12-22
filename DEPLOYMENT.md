@@ -26,12 +26,7 @@
 
 ### Option 3: GitHub Pages
 
-1. Push your code to GitHub
-2. Go to repository Settings → Pages
-3. Select branch: `claude/seal-game-web-setup-011CUrGG4Uf61BSmU8oZhHEZ`
-4. Click Save
-5. Build will run automatically
-6. **Done!** URL: `https://[username].github.io/FlappySeal`
+This is how releases are hosted. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Option 4: CodeSandbox (Instant Preview)
 

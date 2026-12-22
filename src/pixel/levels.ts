@@ -160,8 +160,47 @@ export interface Feel {
   returnMercy: number;
 }
 
+/** The two ways to play. Arcade is gravity and quick taps; in Swim the water carries the animal and dives do the work. */
+export type Style = 'arcade' | 'swim';
+
+/** Swim mode. Speeds are pixels per step for a balanced animal; its handling multiplies them. */
+export interface SwimConfig {
+  /** Gentle rise when nothing is pressed, added to speed each step. */
+  lift: number;
+  /** Share of speed kept each step. Lower stops sooner. */
+  drag: number;
+  /** Speed of one stroke, of holding the swim side, and of a plain dive. */
+  stroke: number;
+  hold: number;
+  dive: number;
+  /** Multiplier on the speeds of dives that follow a pattern: with no gravity they would otherwise overshoot. */
+  pattern: number;
+  /** Share kept of the rise at the end of a dive (penguin, dolphin), so a dive always ends deeper than it began. */
+  rebound: number;
+  /** Share of a current's push that is felt; there is no gravity to work against, so it goes further. */
+  current: number;
+  /** Multiplier on the clear corridor. */
+  gap: number;
+  /** Added to every tunnel map's move table in this mode. */
+  moves: MoveEntry[];
+}
+
+/** Dives and currents, in both modes. */
+export interface RideConfig {
+  /** Points for riding a sinking current, once per current. */
+  points: number;
+  /** Speed multiplier while riding. */
+  surge: number;
+  /** Steps of diving inside it before it counts. */
+  after: number;
+  /** Share of a rising current that a dive still feels. */
+  cut: number;
+}
+
 export interface LevelFile {
   feel: Feel;
+  swim: SwimConfig;
+  ride: RideConfig;
   treasure: TreasureConfig;
   /** Areas reached through hatches and portals. Same fields as a map; every one is a tunnel, shown at the size of the map it is entered from. */
   grottoes: Record<string, MapConfig>;
@@ -174,7 +213,7 @@ const OVERRIDE_KEY = 'flappyseal_px_levels_override';
 
 /** Saved settings over the shipped ones, so a file from before a map or field existed still works. */
 export function mergeLevels(base: LevelFile, mine: LevelFile): LevelFile {
-  return { ...base, ...mine, feel: { ...base.feel, ...mine.feel }, maps: { ...base.maps, ...Object.fromEntries(Object.entries(mine.maps).map(([id, m]) => [id, { ...base.maps[id], ...m, portals: m.portals?.areas ? m.portals : base.maps[id]?.portals }])) }, grottoes: { ...base.grottoes, ...mine.grottoes } };
+  return { ...base, ...mine, feel: { ...base.feel, ...mine.feel }, swim: { ...base.swim, ...mine.swim }, ride: { ...base.ride, ...mine.ride }, maps: { ...base.maps, ...Object.fromEntries(Object.entries(mine.maps).map(([id, m]) => [id, { ...base.maps[id], ...m, portals: m.portals?.areas ? m.portals : base.maps[id]?.portals }])) }, grottoes: { ...base.grottoes, ...mine.grottoes } };
 }
 
 function load(): LevelFile {
@@ -246,5 +285,6 @@ export function levelProblems(knownPieces: string[], knownThemes: string[], file
       if (m.tunnel.open[1] < m.gap.min * m.tunnel.tightest) out.push(`${id}: tunnel opening ends smaller than the tightest allowed`);
     }
   }
+  for (const mv of file.swim.moves) if (mv.flow && Math.max(...mv.flow.map(Math.abs)) > file.feel.gravity * 0.6 + 1e-9) out.push(`swim: move "${mv.move}" has a flow stronger than 0.6 of gravity`);
   return out;
 }

@@ -6,7 +6,7 @@
 import raw from './animals.json';
 import { diveLength, type DiveSpec } from './dive';
 import { bounds, type HitRect } from './hitbox';
-import { LEVELS } from './levels';
+import { LEVELS, type Style } from './levels';
 
 export type AnimalId = string;
 
@@ -76,10 +76,14 @@ export const playableIds = (): AnimalId[] => Object.keys(ROSTER.animals).filter(
 export const animal = (id: AnimalId): AnimalConfig => ROSTER.animals[id] ?? ROSTER.animals.seal;
 
 /** Physics in game pixels per step. */
-export function animalPhysics(id: AnimalId): Handling & { drag: number; climb: number } {
+export function animalPhysics(id: AnimalId, style: Style = 'arcade'): Handling & { drag: number; climb: number } {
   const f = LEVELS.feel;
   const h = ROSTER.handling[animal(id).handling];
   const up = f.impulse * h.up;
+  if (style === 'swim') {
+    const w = LEVELS.swim;
+    return { gravity: -w.lift, up: w.stroke * h.up, down: w.dive * h.down, maxV: f.maxV * h.maxV, drag: w.drag, climb: up * f.climbShare };
+  }
   return { gravity: f.gravity * h.gravity, up, down: f.impulse * h.down, maxV: f.maxV * h.maxV, drag: f.drag, climb: up * f.climbShare };
 }
 

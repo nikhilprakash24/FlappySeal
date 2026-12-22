@@ -5,7 +5,7 @@ import pkg from '../../../package.json';
 import { ROSTER } from '../animals';
 import { SHIPPED_LEVELS as L } from '../levels';
 
-const guides = ['README.md', 'CHANGELOG.md', ...['PIXEL_LEVEL_TUNING', 'ANIMALS_AND_DIVES', 'BONUSES', 'PROGRESSION', 'TUNNEL_ALGORITHMS', 'IMPROVEMENTS', 'RELEASING'].map((n) => `docs/${n}.md`)];
+const guides = ['README.md', 'CHANGELOG.md', ...['PIXEL_LEVEL_TUNING', 'ANIMALS_AND_DIVES', 'BONUSES', 'PROGRESSION', 'TUNNEL_ALGORITHMS', 'IMPROVEMENTS', 'RELEASING', 'SWIM_AND_CURRENTS', 'PLAYTESTING'].map((n) => `docs/${n}.md`)];
 const text = (f: string): string => readFileSync(f, 'utf8');
 const missing = (f: string, words: string[]): string[] => { const t = text(f).toLowerCase(); return [...new Set(words)].filter((w) => !t.includes(w.toLowerCase())); };
 
@@ -25,6 +25,9 @@ describe('the guides keep up with the game', () => {
   });
   it('areas and bonus fields are in the bonus guide', () => {
     expect(missing('docs/BONUSES.md', [...Object.values(L.grottoes).map((g) => g.name), ...Object.keys(L.treasure.doubloon), ...Object.keys(L.treasure.brick), ...Object.keys(L.maps.cave.portals!)])).toEqual([]);
+  });
+  it('swim and ride fields are in the swim guide', () => {
+    expect(missing('docs/SWIM_AND_CURRENTS.md', [...Object.keys(L.swim), ...Object.keys(L.ride), ...L.swim.moves.map((m) => m.move)].map((w) => `\`${w}\``))).toEqual([]);
   });
   it('dives, handling types and dive fields are in the animal guide', () => {
     expect(missing('docs/ANIMALS_AND_DIVES.md', [...Object.keys(ROSTER.handling), ...Object.values(ROSTER.animals).flatMap((a) => [a.dive.name, ...Object.keys(a.dive).filter((k) => !['name', 'blurb'].includes(k))])])).toEqual([]);

@@ -3,14 +3,14 @@
  * Everything about what appears where comes from levels.json, through the Generator.
  */
 
-import { animal as animalConfig, animalPhysics } from './animals';
+import { animal as animalConfig, animalPhysics, ROSTER } from './animals';
 import {
   animalArt, drawAnimal, drawCoin, drawCurrent, drawDarkness, drawTunnel, FLOOR_H, PIECES, THEMES, TUNNEL_SKINS,
   type AnimalArt, type AnimalId, type Ctx, type Obstacle, type Rect,
 } from './art';
 import { Dive, diveTrace } from './dive';
 import { overlap, pose, rockContact, touches } from './hitbox';
-import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
+import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range, type Style } from './levels';
 import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
 import { brickBox, mouthOf, nextDoor, Treasure, type Door } from './treasure';
 import { TunnelGen } from './tunnel';
@@ -34,7 +34,7 @@ export interface GameEvents {
   /** Another area was entered, through a hatch or a portal. */
   onArea?(name: string, through: 'hatch' | 'portal'): void;
   /** Points that did not come from distance or obstacles. */
-  onBonus?(what: 'doubloon' | 'brick', points: number): void;
+  onBonus?(what: 'doubloon' | 'brick' | 'ride', points: number): void;
 }
 
 /** What the animal's level adds to a run. */
@@ -45,7 +45,7 @@ interface Outside {
   currents: Current[]; treasure: Treasure; speed: number; length: number; door: Door | null;
 }
 /** What a run collected besides its score and coins. */
-export interface Haul { doubloons: number; bricks: number; portals: number }
+export interface Haul { doubloons: number; bricks: number; portals: number; rides: number }
 
 /** An area takes on the zoom and height of the map it is entered from, so the screen never changes size. */
 export function fitArea(area: MapConfig, view: number, worldHeight: number, playerX: number): MapConfig {
@@ -65,6 +65,16 @@ export function mulberry32(seed: number): () => number {
 }
 
 /** Builds the tunnel generator for a map, wired to the real obstacle art. */
+/** Swim mode's version of a map: a little more room, and its own stretches that sink and rise. Bonus areas keep their moves. */
+export function mapFor(map: MapConfig, style: Style, area = false): MapConfig {
+  if (style === 'arcade') return map;
+  const w = LEVELS.swim;
+  return {
+    ...map, gap: { ...map.gap, start: map.gap.start * w.gap, min: map.gap.min * w.gap },
+    tunnel: map.tunnel && { ...map.tunnel, moves: area ? map.tunnel.moves : [...map.tunnel.moves, ...w.moves] },
+  };
+}
+
 export function makeTunnel(map: MapConfig, diff: Difficulty, animal: AnimalId, seed: number): TunnelGen<Obstacle> {
   const t = map.tunnel!;
   const art = animalArt(animal);
@@ -228,7 +238,7 @@ export class Game {
   private camY = 0;
   private passed = 0;
   private tick = 0;
-  private run = { seed: 0, animal: '', map: '', difficulty: '', taps: [] as [number, number][] };
+  private run = { seed: 0, animal: '', map: '', difficulty: '', style: 'arcade' as Style, taps: [] as [number, number][] };
   private ctx: Ctx;
   private events: GameEvents;
   private state: State = 'over';
@@ -251,7 +261,13 @@ export class Game {
   private travelled = 0;
   private outside: Outside | null = null;
   private grottoes = 0;
-  private haul: Haul = { doubloons: 0, bricks: 0, portals: 0 };
+  private haul: Haul = { doubloons: 0, bricks: 0, portals: 0, rides: 0 };
+  private style: Style = 'arcade';
+  /** Swim mode: the swim side is being held. */
+  private holding = false;
+  /** Steps of diving inside a sinking current, and the currents already paid for. */
+  private rideSteps = 0;
+  private ridden = new WeakSet<object>();
   private bonus = 0;
   /** Obstacles passed on an open-water map. */
   private cleared = 0;
@@ -310,17 +326,21 @@ export class Game {
 
   /** Sets up a run. With `animate` false nothing is scheduled, for stepping by hand in simulations. */
   start(animal: AnimalId, mapId: string, difficultyId: string, seed = (Math.random() * 2 ** 32) >>> 0, animate = true,
-    perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 }): void {
+    perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 }, style: Style = 'arcade'): void {
     this.animalId = animal;
     this.diffId = difficultyId;
     this.seed = seed;
     this.perks = perks;
-    this.dive = new Dive(animalConfig(animal).dive, perks.cooldownScale);
+    const spec = animalConfig(animal).dive;
+    this.dive = new Dive(style === 'swim' && spec.path ? { ...spec, path: spec.path.map(([at, v]) => [at, v * LEVELS.swim.pattern * (at > 0 && v < 0 ? LEVELS.swim.rebound : 1)]) } : spec, perks.cooldownScale);
     this.upWaiting = false;
     this.outside = null;
     this.travelled = 0;
     this.grottoes = 0;
-    this.haul = { doubloons: 0, bricks: 0, portals: 0 };
+    this.haul = { doubloons: 0, bricks: 0, portals: 0, rides: 0 };
+    this.style = style;
+    this.holding = false;
+    this.rideSteps = 0;
     this.bonus = 0;
     this.cleared = 0;
     this.swum = 0;
@@ -329,9 +349,9 @@ export class Game {
     this.warp = 0;
     this.bubbles = [];
     this.art = animalArt(animal);
-    this.phys = animalPhysics(animal);
+    this.phys = animalPhysics(animal, style);
     this.mapId = LEVELS.maps[mapId] ? mapId : Object.keys(LEVELS.maps)[0];
-    this.map = LEVELS.maps[this.mapId];
+    this.map = mapFor(LEVELS.maps[this.mapId], style);
     const diff = LEVELS.difficulties[difficultyId] ?? LEVELS.difficulties.normal;
     this.resize(this.maxH);
     this.tun = this.map.tunnel ? makeTunnel(this.map, diff, animal, seed) : null;
@@ -341,7 +361,7 @@ export class Game {
     this.passed = 0;
     this.camY = 0;
     this.tick = 0;
-    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', taps: [] };
+    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', style, taps: [] };
     if (this.tun) {
       this.tun.ensure(this.W + 200);
       this.y = this.tun.lane[this.px] - this.art.h / 2;
@@ -397,6 +417,7 @@ export class Game {
       this.state = 'playing';
       this.events.onStart();
     }
+    if (dir === 'up') this.holding = this.style === 'swim';
     if (this.state !== 'playing' || this.warp > 0) return;
     this.run.taps.push([this.tick, dir === 'up' ? 1 : 0]);
     if (dir === 'up') {
@@ -409,21 +430,50 @@ export class Game {
     this.vy = this.phys.down;
   }
 
+  /** The swim side was let go. Only Swim mode cares. */
+  release(): void {
+    if (!this.holding) return;
+    this.holding = false;
+    if (this.state === 'playing') this.run.taps.push([this.tick, 2]);
+  }
+
   private swimUp(): void {
     this.upWaiting = false;
+    const pullOut = this.style === 'swim' && this.dive.active && this.vy > 0;
     this.dive.stop();
-    this.vy = -this.phys.up;
+    this.vy = pullOut ? 0 : -this.phys.up;       // in Swim the first tap out of a dive levels off, so depth is chosen
   }
 
   /** Vertical movement for one step: the dive pattern while one plays, otherwise gravity, water drag and currents. */
   private swim(push: number): void {
     if (this.upWaiting && !this.dive.locked) this.swimUp();
     const p = this.phys;
+    const swim = this.style === 'swim';
+    const diving = this.dive.active;
+    if (diving && push < 0) push *= LEVELS.ride.cut;                 // a dive cuts through rising water
+    if (swim) push *= LEVELS.swim.current;
     const wanted = this.dive.tick();
     this.vy = wanted ?? Math.max(-p.maxV, Math.min(p.maxV, (this.vy + p.gravity + push) * p.drag));
+    if (swim && !diving && this.holding) {
+      const rise = -LEVELS.swim.hold * ROSTER.handling[animalConfig(this.animalId).handling].up;
+      if (this.vy > rise) this.vy += (rise - this.vy) * 0.18;
+    }
     this.y += this.vy + (wanted === null ? 0 : push);
+    if (swim && diving && !this.dive.active) this.vy = Math.max(this.vy, -0.2);      // a pattern that ends rising would undo itself
     if (this.dive.active && this.dive.step % 3 === 0) this.bubbles.push({ x: this.px + 1, y: this.y + this.art.h / 2, life: 16 });
     this.bubbles = this.bubbles.filter((b) => { b.x -= this.speed + 0.3; b.y -= 0.25; return --b.life > 0; });
+  }
+
+  /** Diving with a sinking current rides it. Returns the speed multiplier for this step. */
+  private rideOn(currents: { force: number }[]): number {
+    const c = this.dive.active ? currents.find((f) => f.force > 0) : undefined;
+    if (!c) { this.rideSteps = 0; return 1; }
+    if (++this.rideSteps >= LEVELS.ride.after && !this.ridden.has(c)) {
+      this.ridden.add(c);
+      this.haul.rides++;
+      this.reward('ride', LEVELS.ride.points);
+    }
+    return LEVELS.ride.surge;
   }
 
   /** How far the animal leans into a dive: full when dropping, none when level, reversed when a pattern climbs. */
@@ -469,7 +519,7 @@ export class Game {
         map: main, tun: this.tun, scroll: this.scroll, obstacles: this.obstacles, coins: this.coins, currents: this.currents,
         treasure: this.treasure, speed: this.speed, length: door ? main.portals!.length : main.grotto!.length, door,
       };
-      this.map = fitArea(LEVELS.grottoes[id], this.W, main.tunnel?.worldHeight ?? this.H, this.px);
+      this.map = fitArea(mapFor(LEVELS.grottoes[id], this.style, true), this.W, main.tunnel?.worldHeight ?? this.H, this.px);
       if (door) { door.used = true; this.haul.portals++; } else this.grottoes++;
       const seed = (this.seed + (this.grottoes + this.haul.portals * 101) * 7919) >>> 0;
       this.tun = makeTunnel(this.map, LEVELS.difficulties[this.diffId] ?? LEVELS.difficulties.normal, this.animalId, seed);
@@ -535,7 +585,7 @@ export class Game {
     return true;
   }
 
-  private reward(what: 'doubloon' | 'brick', points: number): void {
+  private reward(what: 'doubloon' | 'brick' | 'ride', points: number): void {
     this.bonus += points;
     this.events.onBonus?.(what, points);
   }
@@ -560,8 +610,8 @@ export class Game {
     return brick && { y: brick.y + 9, dx: brick.x - at, kind: 'brick' };
   }
 
-  /** Everything needed to play the last run again exactly: the seed and each tap with the step it landed on. */
-  lastRun(): { seed: number; animal: string; map: string; difficulty: string; taps: [number, number][]; steps: number; score: number; distance: number; endedBy: string } {
+  /** Everything needed to play the last run again exactly: the seed and each tap with the step it landed on (1 up, 0 dive, 2 let go). */
+  lastRun(): { seed: number; animal: string; map: string; difficulty: string; style: Style; taps: [number, number][]; steps: number; score: number; distance: number; endedBy: string } {
     return { ...this.run, steps: this.tick, score: this.score, distance: Math.round(this.scroll), endedBy: this.lastHit };
   }
 
@@ -574,16 +624,17 @@ export class Game {
     lane?: number; distance: number;
     /** Distance to the next hatch's left edge, its width, and what the dive could do about it now. */
     hatch?: { dx: number; w: number }; diveDepth: number; smashReach: number; diveReady: boolean; diving: boolean; grottoes: number; inGrotto: boolean; warping: boolean;
-    boxes: Rect[]; haul: Haul; area: string;
+    boxes: Rect[]; haul: Haul; area: string; style: Style; holding: boolean; locked: boolean; maxDive: number; minDive: number; ahead?: number; push: number;
     /** Height of the nearest bonus worth steering for, and which kind it is. */
     wish?: { y: number; dx: number; kind: 'portal' | 'doubloon' | 'brick' };
   } {
     const trace = diveTrace(this.dive.spec, this.phys);
     const more = {
       smashReach: Math.max(...trace.slice(0, this.dive.spec.smash[1] + 1)),
+      style: this.style, holding: this.holding, locked: this.dive.locked, maxDive: Math.max(...trace), minDive: trace[this.dive.spec.commit] ?? 0,
       diveDepth: this.dive.spec.path ? Math.max(...trace) : 0, diveReady: this.dive.ready >= 1, diving: this.dive.active, grottoes: this.grottoes,
       inGrotto: this.outside !== null, warping: this.warp > 0, boxes: this.solid(),
-      haul: this.tally(), area: this.map.name, wish: this.wish(),
+      haul: this.tally(), area: this.map.name, wish: this.wish(), push: this.inCurrent,
     };
     if (this.tun) {
       const wx = Math.floor(this.scroll) + this.px;
@@ -594,7 +645,7 @@ export class Game {
         floor: this.tun.floor[wx + 8] ?? this.H, ceiling: this.tun.ceil[wx + 8] ?? 0, score: this.score,
         coins: this.coinCount, lives: this.lives, lastHit: this.lastHit,
         obstacles: this.obstacles.map((o) => ({ x: o.x, w: o.w, rects: o.rects(this.t) })), currents: [],
-        lane: this.tun.lane[wx + 14], distance: this.scroll,
+        lane: this.tun.lane[wx + 14], ahead: this.tun.lane[wx + 30], distance: this.scroll,
       };
     }
     return {
@@ -661,10 +712,10 @@ export class Game {
     }
     if (this.outside && this.scroll >= this.outside.length) { this.warp = LEVELS.feel.warpSteps; return; }
 
-    const v = this.speed = tun.speedAt(this.scroll) * this.dive.surge;
     const centre = this.scroll + PX + this.art.w / 2;
-    let push = 0;
-    for (const f of tun.flows) if (centre >= f.x && centre < f.x + f.w) push += f.force;
+    const here = tun.flows.filter((f) => centre >= f.x && centre < f.x + f.w);
+    const push = here.reduce((n, f) => n + f.force, 0);
+    const v = this.speed = tun.speedAt(this.scroll) * this.dive.surge * this.rideOn(here);
     this.inCurrent = push;
     this.swim(push);
     this.scroll += v;
@@ -801,8 +852,8 @@ export class Game {
       return;
     }
 
-    const v = this.speed * this.dive.surge;
     const centreX = PLAYER_X + this.art.w / 2;
+    const v = this.speed * this.dive.surge * this.rideOn(this.currents.filter((c) => centreX >= c.x && centreX <= c.x + c.w));
     let push = 0;
     for (const c of this.currents) {
       c.x -= v;
@@ -996,6 +1047,16 @@ export class Game {
   }
 }
 
+/** Swim mode: hold to rise, let go near the line, dive when well above it, and pull out on reaching it. */
+function swimBot(g: Game, s: ReturnType<Game['debugState']>, aim: number): void {
+  const off = s.y + s.h / 2 - aim;                    // positive: too deep
+  if (s.diving) { if (off + s.vy * 3 > 2 && s.vy > 0 && !s.locked) { g.tap('up'); g.release(); } return; }
+  if (s.holding) { if (off < 1) g.release(); return; }
+  if (off > 5 && s.vy > -0.3) g.tap('up');
+  // wait until there is room for the shortest dive this animal can make
+  else if (off < -Math.max(Math.min(11, s.maxDive * 0.4), Math.min(15, s.minDive * 0.85))) { if (s.vy < 0.4) g.tap('down'); }
+}
+
 /** Steers toward the middle of the widest open band among the nearest obstacles. Used for balance testing. */
 export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () => number }): void {
   const s = g.debugState();
@@ -1007,6 +1068,8 @@ export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () =>
     if (skill && skill.rnd() < skill.miss) return;
     if (skill) s.lane += skill.err * Math.sin(s.distance / 41) * Math.sin(s.distance / 17 + 1);
     if (s.wish) s.lane = s.wish.y;
+    if (s.style === 'swim' && !(s.hatch && s.hatch.dx < 4 && s.hatch.dx + s.hatch.w > 4)) { swimBot(g, s, s.wish ? s.lane : (s.lane + s.ahead!) / 2); return; }
+    if (s.holding) g.release();
     const centre = s.y + s.h / 2;
     // over a hatch: sink until the dive can reach the floor from here, then take it
     const over = s.hatch && s.hatch.dx < 4 && s.hatch.dx + s.hatch.w > 4;
@@ -1030,6 +1093,7 @@ export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () =>
     target = (best[0] + best[1]) / 2;
   }
   if (s.wish?.kind === 'portal' || (s.wish && s.wish.dx < 20)) target = s.wish.y;
+  if (s.style === 'swim') { swimBot(g, s, target); return; }
   const mid = s.y + s.h / 2;
   if (mid > target + 2 && s.vy > -0.2) g.tap('up');
   else if (mid < target - Math.max(9, s.diveDepth * 0.6) && s.vy < 0.8) g.tap('down');
@@ -1121,8 +1185,8 @@ export function renderGallery(canvas: HTMLCanvasElement, mapId: string): void {
 }
 
 /** Draws a stretch of a tunnel map exactly as the generator builds it, with the lane and where each move starts. */
-export function renderTunnelStrip(canvas: HTMLCanvasElement, mapId: string, difficultyId: string, animal: AnimalId, seed: number, length: number): TunnelGen<Obstacle> {
-  const m = LEVELS.maps[mapId];
+export function renderTunnelStrip(canvas: HTMLCanvasElement, mapId: string, difficultyId: string, animal: AnimalId, seed: number, length: number, style: Style = 'arcade'): TunnelGen<Obstacle> {
+  const m = mapFor(LEVELS.maps[mapId], style);
   const t = m.tunnel!;
   const theme = THEMES[m.theme];
   const skin = TUNNEL_SKINS[m.theme];

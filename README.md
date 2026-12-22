@@ -3,30 +3,31 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**Version 1.0.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
+**[Play the released version](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md) · [Changelog](CHANGELOG.md)
+
+This branch is version 1.1.0.
 
 ## Run it
 
-Needs Node 20 or newer.
+Needs Node 22 or newer.
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 npm run dev          # the game at /, the tuning board at /tune.html
 npm run test:run     # all tests
 npm run build        # the site, in dist/
 ```
 
-`--legacy-peer-deps` is needed: a plain install fails on a conflict between development packages.
-
 ## What is in it
 
-- 13 maps: 8 tunnels and 5 open-water maps. Three difficulties.
+- Two ways to play, Arcade and Swim, on 13 maps: 8 tunnels and 5 open-water maps. Three difficulties.
 - 8 playable animals, each with its own dive and hitboxes, and 8 more planned.
 - Levelling: runs earn XP for the animal that swam them, and levels open more animals.
 - Hatches a dive breaks open, portals to seven areas, doubloons, and bricks to bump.
+- Currents on every map, and dives that ride them.
 - A tuning board that edits every number and plays the result.
 
-Keys: Up or W swims up, Down or S dives, P pauses, H shows hitboxes. Progress is kept in the browser
+Keys: Up or W swims up (hold it in Swim), Down or S dives, P pauses, H shows hitboxes. Progress is kept in the browser
 only; there are no accounts, no server and no tracking.
 
 ## Guides
@@ -36,6 +37,7 @@ only; there are no accounts, no server and no tracking.
 | [Maps and tuning](docs/PIXEL_LEVEL_TUNING.md) | Every number in `levels.json` |
 | [Animals, dives, hitboxes](docs/ANIMALS_AND_DIVES.md) | Adding an animal |
 | [Doubloons, bricks, portals](docs/BONUSES.md) | Bonuses and the areas |
+| [Swim mode and currents](docs/SWIM_AND_CURRENTS.md) | The second way to play, and riding currents |
 | [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |
 | [Improvements](docs/IMPROVEMENTS.md) | What was added and what is proposed |
@@ -57,7 +59,7 @@ and `SESSION_SUMMARY.md`.
 | `classic.html` and the rest of `src/` | The earlier Phaser version |
 | `unity/` | A C# port of the first three maps, not up to date |
 
-## Known limits in version 1
+## Known limits
 
 - No sound.
 - Difficulty and levelling speed were set with a simulated player, not with many real ones.

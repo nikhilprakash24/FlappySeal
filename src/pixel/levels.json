@@ -1,8 +1,4 @@
 {
-  "fairness": {
-    "reach": 0.6,
-    "floatClearance": 8
-  },
   "feel": {
     "gravity": 0.11,
     "impulse": 1.75,
@@ -17,6 +13,67 @@
     "cameraEase": 0.12,
     "warpSteps": 36,
     "returnMercy": 1.2
+  },
+  "swim": {
+    "lift": 0.01,
+    "drag": 0.95,
+    "stroke": 1.35,
+    "hold": 0.85,
+    "dive": 1.75,
+    "pattern": 0.65,
+    "rebound": 0.25,
+    "current": 0.3,
+    "gap": 1.08,
+    "moves": [
+      {
+        "move": "plunge",
+        "weight": 0.3,
+        "fromDistance": 350,
+        "length": [
+          150,
+          210
+        ],
+        "drift": [
+          60,
+          95
+        ],
+        "dir": "down",
+        "flow": [
+          0.025,
+          0.05
+        ],
+        "obstacles": 0.35
+      },
+      {
+        "move": "lift",
+        "weight": 0.3,
+        "fromDistance": 350,
+        "length": [
+          150,
+          210
+        ],
+        "drift": [
+          60,
+          95
+        ],
+        "dir": "up",
+        "flow": [
+          -0.05,
+          -0.03
+        ],
+        "obstacles": 0.35
+      }
+    ]
+  },
+  "ride": {
+    "points": 2,
+    "surge": 1.25,
+    "after": 6,
+    "cut": 0.35
+  },
+  "fairness": {
+    "reach": 0.6,
+    "floatClearance": 8
   },
   "treasure": {
     "doubloon": {
@@ -315,6 +372,44 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "updraft",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "up",
+            "flow": [
+              -0.05,
+              -0.025
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "undertow",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.045
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -587,6 +682,44 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "updraft",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "up",
+            "flow": [
+              -0.05,
+              -0.025
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "undertow",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.045
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -835,6 +968,25 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "undertow",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.045
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -1064,6 +1216,44 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "updraft",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "up",
+            "flow": [
+              -0.05,
+              -0.025
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "undertow",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.045
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -1297,6 +1487,25 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "undertow",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.045
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -1528,6 +1737,44 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "updraft",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "up",
+            "flow": [
+              -0.05,
+              -0.025
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "undertow",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.045
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -1776,6 +2023,44 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "updraft",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "up",
+            "flow": [
+              -0.05,
+              -0.025
+            ],
+            "obstacles": 0.5
+          },
+          {
+            "move": "undertow",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "down",
+            "flow": [
+              0.02,
+              0.045
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -2015,6 +2300,25 @@
               0.9,
               1.0
             ]
+          },
+          {
+            "move": "updraft",
+            "weight": 0.12,
+            "fromDistance": 600,
+            "length": [
+              150,
+              210
+            ],
+            "drift": [
+              25,
+              55
+            ],
+            "dir": "up",
+            "flow": [
+              -0.05,
+              -0.025
+            ],
+            "obstacles": 0.5
           }
         ],
         "minLookAhead": 1.8
@@ -2119,7 +2423,7 @@
         }
       ],
       "currents": {
-        "chance": 0,
+        "chance": 0.2,
         "width": [
           18,
           28
@@ -2132,7 +2436,8 @@
           0.05,
           0.09
         ],
-        "upChance": 0.5
+        "upChance": 0.5,
+        "from": 3
       },
       "coins": {
         "chance": 0,
@@ -2269,7 +2574,7 @@
           0.05,
           0.09
         ],
-        "upChance": 0.6
+        "upChance": 0.5
       },
       "coins": {
         "chance": 0,
@@ -2399,8 +2704,8 @@
         }
       ],
       "currents": {
-        "chance": 0.15,
-        "from": 5,
+        "chance": 0.2,
+        "from": 4,
         "width": [
           16,
           24
@@ -2573,7 +2878,7 @@
         }
       ],
       "currents": {
-        "chance": 0.12,
+        "chance": 0.2,
         "from": 4,
         "width": [
           16,
@@ -2726,7 +3031,7 @@
         }
       ],
       "currents": {
-        "chance": 0,
+        "chance": 0.2,
         "width": [
           18,
           28
@@ -2739,7 +3044,8 @@
           0.05,
           0.09
         ],
-        "upChance": 0.5
+        "upChance": 0.5,
+        "from": 3
       },
       "coins": {
         "chance": 0.5,
