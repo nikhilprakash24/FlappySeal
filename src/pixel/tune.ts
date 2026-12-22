@@ -300,6 +300,11 @@ function buildControls(): void {
     knob('Speed at start', 'Pixels the tunnel scrolls per step at the start.', m.scroll, 'start', 0.3, 1.4, 0.01),
     knob('Speed at end of ramp', 'Faster travel also flattens the route, because the safe path may only be as steep as the animal can follow.', m.scroll, 'max', 0.3, 1.8, 0.01),
     rangeKnob('Path swing at obstacles (0-1)', 'How far toward a wall the safe path moves to get round an obstacle, as a share of the free space. Higher means bigger dodges.', tb, 'laneSwing', 0, 1, 0.05),
+    ...(tn.pacing ? [
+      knob('Rest every (px)', 'A calm, wide stretch with no obstacles is inserted this often. 0 turns rests off. 1,000 px is about 20 seconds.', tn.pacing, 'restEvery', 0, 6000, 50),
+      rangeKnob('Rest length (px)', 'How long each rest stretch runs.', tn.pacing, 'restLength', 60, 400, 5),
+      knob('Breather after a peak (x obstacles)', 'The stretch after a pinch, spikes or zigzag gets this share of its usual obstacles. 1 means no breather.', tn.pacing, 'breather', 0, 1, 0.05),
+    ] : []),
     knob('Rock roughness (px)', 'Random bumps on the rock. They only ever cut away from the path, so they never make it harder.', tb, 'roughness', 0, 12, 1),
     knob('Least rock at top and bottom (px)', 'Keeps a strip of rock visible at the edges of the world.', tb, 'rockMin', 4, 40, 1),
     rangeKnob('Distance after a wall piece (px)', 'Room before the next obstacle after a wall with an opening. Each move scales this by its density.', m.spacing, 'afterGap', 30, 240, 1),

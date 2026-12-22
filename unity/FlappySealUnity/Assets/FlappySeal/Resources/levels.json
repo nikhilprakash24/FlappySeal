@@ -317,7 +317,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "portals": {
         "areas": [
@@ -589,7 +597,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "portals": {
         "areas": [
@@ -837,7 +853,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -1066,7 +1090,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -1299,7 +1331,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -1530,7 +1570,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -1778,7 +1826,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
@@ -2017,7 +2073,15 @@
             ]
           }
         ],
-        "minLookAhead": 1.8
+        "minLookAhead": 1.8,
+        "pacing": {
+          "restEvery": 1300,
+          "restLength": [
+            110,
+            150
+          ],
+          "breather": 0.4
+        }
       },
       "grotto": {
         "id": "pearl",
