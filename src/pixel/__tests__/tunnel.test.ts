@@ -112,3 +112,41 @@ describe('tunnel generator', () => {
     expect(a.spawns.map((s) => [s.x, s.piece])).toEqual(b.spawns.map((s) => [s.x, s.piece]));
   });
 });
+
+describe('tunnel pacing and random streams', () => {
+  it('rests regularly, never repeats a move back to back, and never puts two peaks together', () => {
+    const bad: string[] = [];
+    for (const id of tunnelMaps) for (let seed = 1; seed <= 30; seed++) {
+      const g = stub(id, 'normal', seed);
+      g.ensure(12000);
+      const pc = LEVELS.maps[id].tunnel!.pacing;
+      if (!pc) continue;
+      const moves = LEVELS.maps[id].tunnel!.moves;
+      const demand = (name: string): number => { const m = moves.find((e) => e.move === name); return m ? g.demandOf(m) : 0; };
+      let lastRest = 0;
+      for (let i = 1; i < g.log.length; i++) {
+        const a = g.log[i - 1];
+        const b = g.log[i];
+        if (b.move === 'rest') { if (b.x - lastRest > pc.restEvery + 700) bad.push(`${id} ${seed}: no rest for ${b.x - lastRest} px`); lastRest = b.x; }
+        if (['rest', 'portal', 'start'].includes(a.move) || ['rest', 'portal'].includes(b.move)) continue;
+        if (a.move === b.move && moves.filter((m) => m.weight > 0 && (m.fromDistance ?? 0) <= b.x).length > 1) bad.push(`${id} ${seed}: ${a.move} twice at ${b.x}`);
+        if (demand(a.move) >= 2 && demand(b.move) >= 2) bad.push(`${id} ${seed}: peaks ${a.move} then ${b.move} at ${b.x}`);
+      }
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
+  }, 60000);
+
+  it('changing coins leaves the rock and the obstacles exactly where they were', () => {
+    const id = tunnelMaps[0];
+    const before = stub(id, 'normal', 7); before.ensure(6000);
+    const coins = LEVELS.maps[id].coins;
+    const kept = { ...coins };
+    coins.chance = Math.min(1, coins.chance + 0.4); coins.count = [6, 9];
+    const after = stub(id, 'normal', 7); after.ensure(6000);
+    Object.assign(coins, kept);
+    expect(after.ceil).toEqual(before.ceil);
+    expect(after.floor).toEqual(before.floor);
+    expect(after.spawns.map((s) => [s.x, s.piece])).toEqual(before.spawns.map((s) => [s.x, s.piece]));
+    expect(after.coins.length).not.toBe(before.coins.length);
+  });
+});

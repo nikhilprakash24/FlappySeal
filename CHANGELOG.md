@@ -5,6 +5,7 @@
 - **Portals** keep coming for the whole run. In 1.0.0 each map had three.
 - **Taps** count anywhere on the screen during a run.
 - **Fairer starts:** pinches and spikes come later, and speed is capped so you can always see far enough ahead.
+- **Tunnel pacing:** calm stretches come regularly, the same move never repeats back to back, and hard parts are followed by fewer obstacles.
 - **Floating pieces** no longer leave tempting gaps that are not safe.
 - **Game over** shows the run number and a THAT FELT UNFAIR button. Marked runs stay in your browser.
 
