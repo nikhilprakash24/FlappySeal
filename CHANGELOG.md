@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 (2026-12-22)
+
+- **Portals** keep coming for the whole run. In 1.0.0 each map had three.
+- **Taps** count anywhere on the screen during a run.
+- **Fairer starts:** pinches and spikes come later, and speed is capped so you can always see far enough ahead.
+- **Tunnel pacing:** calm stretches come regularly, the same move never repeats back to back, and hard parts are followed by fewer obstacles.
+- **Floating pieces** no longer leave tempting gaps that are not safe.
+- **Game over** shows the run number and a THAT FELT UNFAIR button. Marked runs stay in your browser.
+
 ## 1.0.0 (2026-12-22)
 
 The first version meant for other people to play.
@@ -8,7 +17,7 @@ The first version meant for other people to play.
 - **Animals:** penguin, turtle, dolphin, walrus and manta join the seal, otter and sea lion. Each has its own dive.
 - **Hitboxes:** follow each animal's shape and lean with the dive.
 - **Levelling:** XP per animal, small perks, and unlocks.
-- **Hatches and portals:** a dive breaks a hatch into Pearl Grotto. Portals to seven areas keep coming for the whole run.
+- **Hatches and portals:** a dive breaks a hatch into Pearl Grotto. Three portals per map lead to seven areas.
 - **Doubloons and bricks:** add points and XP. Bonus points count toward the high score.
 - **Tuning board:** covers maps, animals, dives, hitboxes, bonuses and levelling.
 
