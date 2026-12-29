@@ -16,7 +16,7 @@ from simple waves as it plays.
 | `death` | The end of a run |
 | `button` | Any menu button |
 | `record` | A new high score |
-| `level` | A new animal level, when there is no new high score |
+| `level` | A goal reached; also a new animal level or second dive, when there is no new high score |
 
 Each note has:
 

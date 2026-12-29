@@ -11,10 +11,10 @@ const make = (over: (score: number) => void, ghost?: (score: number) => void): G
   new Game(document.createElement('canvas'), 170, { ...quiet, onGameOver: over, onGhostOver: ghost });
 
 /** A sloppy player's run, up to its end, after waiting `wait` steps before the first tap. */
-function record(map: string, animal: string, seed: number, level = 1, wait = 0): RunRecord {
+function record(map: string, animal: string, seed: number, level = 1, wait = 0, dive = 0): RunRecord {
   let over = false;
   const g = make(() => { over = true; });
-  g.start(animal, map, 'normal', seed, false, perksAt(level));
+  g.start(animal, map, 'normal', seed, false, perksAt(level), dive);
   for (let i = 0; i < wait; i++) g.step();
   const skill = { miss: 0.7, err: 16, rnd: mulberry32(seed + 9) };
   for (let i = 0; i < 60 * 90 && !over; i++) { if (i < 60 * 25) botStep(g, skill); g.step(); }      // then it stops swimming
@@ -33,9 +33,9 @@ describe('replays', () => {
   it('play back to the same end on every map, through the code in a link', () => {
     mapIds().forEach((map, i) => {
       for (const seed of [i + 1, i + 50]) {
-        const run = record(map, playableIds()[(i + seed) % playableIds().length], seed, 1 + (i % 6));
+        const run = record(map, playableIds()[(i + seed) % playableIds().length], seed, 1 + (i % 6), 0, seed > 49 ? 1 : 0);
         const back = decodeRun(encodeRun(run));
-        expect(back, map).toMatchObject({ seed: run.seed, taps: run.taps, score: run.score });
+        expect(back, map).toMatchObject({ seed: run.seed, dive: seed > 49 ? 1 : 0, taps: run.taps, score: run.score });
         expect(playBack(back as RunRecord), map).toEqual({ score: run.score, steps: run.steps });
       }
     });

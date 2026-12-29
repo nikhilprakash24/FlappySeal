@@ -13,6 +13,8 @@ export interface RunRecord {
   seed: number; animal: string; map: string; difficulty: string;
   /** Animal level, which sets the perks. */
   level: number;
+  /** Which of the animal's dives: 0, or 1 for the second. */
+  dive: number;
   /** Height of the view. Open-water maps are laid out to fit it; tunnel maps are not affected. */
   height: number;
   /** Each tap: the step it landed on, and 1 for up or 0 for down. */
@@ -20,7 +22,7 @@ export interface RunRecord {
   steps: number; score: number;
 }
 
-const FORMAT = 1;
+const FORMAT = 2;
 const MAX_STEPS = 60 * 60 * 30;
 const MAX_CODE = 24000;
 
@@ -36,7 +38,7 @@ export function encodeRun(run: RunRecord): string {
   const int = (n: number): void => { while (n > 127) { out.push((n % 128) | 128); n = Math.floor(n / 128); } out.push(n); };
   u32(fingerprint());
   u32(run.seed);
-  for (const n of [mapIds().indexOf(run.map), playableIds().indexOf(run.animal), difficultyIds().indexOf(run.difficulty), run.level, run.height, run.steps, run.score, run.taps.length]) int(n);
+  for (const n of [mapIds().indexOf(run.map), playableIds().indexOf(run.animal), difficultyIds().indexOf(run.difficulty), run.level, run.dive, run.height, run.steps, run.score, run.taps.length]) int(n);
   let last = 0;
   for (const [step, up] of run.taps) { int((step - last) * 2 + up); last = step; }
   return btoa(out.map((b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -64,15 +66,16 @@ export function decodeRun(code: string): RunRecord | 'damaged' | 'version' {
   const animal = playableIds()[int()];
   const difficulty = difficultyIds()[int()];
   const level = int();
+  const dive = int();
   const height = int();
   const steps = int();
   const score = int();
   const count = int();
-  if (bad || !map || !animal || !difficulty || level < 1 || level > ROSTER.progression.curve.maxLevel || height < 100 || height > 400
+  if (bad || !map || !animal || !difficulty || level < 1 || level > ROSTER.progression.curve.maxLevel || dive > 1 || height < 100 || height > 400
     || steps > MAX_STEPS || count < 1 || count > bytes.length) return 'damaged';
   const taps: [number, number][] = [];
   let step = 0;
   for (let i = 0; i < count; i++) { const n = int(); step += Math.floor(n / 2); taps.push([step, n % 2]); }
   if (bad || at !== bytes.length || taps[0][0] !== 0 || step > steps) return 'damaged';
-  return { seed, animal, map, difficulty, level, height, taps, steps, score };
+  return { seed, animal, map, difficulty, level, dive, height, taps, steps, score };
 }

@@ -12,14 +12,14 @@ const game = (over: () => void = () => { /**/ }): Game => {
 const withGrotto = mapIds().filter((id) => LEVELS.maps[id].grotto);
 
 describe('whole runs with the real game', () => {
-  it('every playable animal can break a hatch, cross the grotto unharmed and carry on, on every map that has them', () => {
+  it.each([['first', 0], ['second', 1]])('every playable animal can break a hatch with its %s dive, cross the grotto unharmed and carry on, on every map that has them', (_, dive) => {
     const failed: string[] = [];
     for (const map of withGrotto) for (const animal of playableIds()) {
       let done = false;
       for (let seed = 1; seed <= 12 && !done; seed++) {
         let over = false;
         const g = game(() => { over = true; });
-        g.start(animal, map, 'easy', seed, false);
+        g.start(animal, map, 'easy', seed, false, undefined, dive);
         let entered = -1;
         for (let i = 0; i < 60 * 90 && !over && !done; i++) {
           botStep(g); g.step(); if (i % 40 === 0) g.render();

@@ -52,10 +52,10 @@ export const levelOf = (s: Save, id: AnimalId): number => levelFor(s.xp[id] ?? 0
 /** Sum of all animal levels, which later animals ask for. An animal never played counts as 0. */
 export const totalLevels = (s: Save): number => playableIds().reduce((n, id) => n + ((s.xp[id] ?? 0) > 0 ? levelOf(s, id) : 0), 0);
 
-/** Adds a run's XP and reports what changed. */
-export function awardRun(s: Save, id: AnimalId, run: RunResult): { gained: number; from: number; to: number } {
+/** Adds a run's XP, and any from goals, and reports what changed. */
+export function awardRun(s: Save, id: AnimalId, run: RunResult, fromGoals = 0): { gained: number; from: number; to: number } {
   const from = levelOf(s, id);
-  const gained = xpForRun(run);
+  const gained = xpForRun(run) + fromGoals;
   s.xp[id] = (s.xp[id] ?? 0) + gained;
   return { gained, from, to: levelOf(s, id) };
 }

@@ -11,6 +11,7 @@ import { version } from '../../package.json';
 import { animalSvg, PIECES, THEMES } from './art';
 import { dailyFor, type Daily } from './daily';
 import { diveSvg as drawDive } from './dive';
+import { applyRun, chosenDive, diveOf, fillGoals, fits, goalNeed, goalText, goalWhere, goalXp, loadExtras, newGoal, possible, progress, secondOpen, skillForRun, skillNeed, writeExtras, type Goal, type RunCounts } from './goals';
 import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride } from './levels';
 import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
@@ -32,7 +33,7 @@ const SITE = 'https://nikhilprakash24.github.io/FlappySeal/';
 const linkTo = (run: RunRecord): string => `${location.hostname === 'localhost' ? location.href.split('#')[0] : `${SITE}v${version}/`}#run=${encodeRun(run)}`;
 
 /** What a run is for. A free run uses the menu's choices; the others fix everything, so runs can be compared. */
-interface Setup { kind: 'free' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; seed?: number; height?: number; ghost?: RunRecord }
+interface Setup { kind: 'free' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; dive: number; seed?: number; height?: number; ghost?: RunRecord }
 interface DailyBest { number: number; score: number; code: string }
 
 const SOUND_KEY = 'flappyseal_px_sound';
@@ -40,7 +41,7 @@ const sound = new Sound(read(SOUND_KEY) !== 'off');
 const savedRuns = (): unknown[] => { try { return JSON.parse(read(RUNS_KEY) ?? '[]') as unknown[]; } catch { return []; } };
 
 const state = {
-  screen: 'menu' as 'menu' | 'maps' | 'animals' | 'daily' | 'sent' | 'play' | 'over',
+  screen: 'menu' as 'menu' | 'maps' | 'animals' | 'goals' | 'daily' | 'sent' | 'play' | 'over',
   animal: (playableIds().includes(read(KEY.animal) ?? '') ? read(KEY.animal) : 'seal') as AnimalId,
   /** The animal whose card is open: it can be one that is still locked. */
   looking: 'seal' as AnimalId,
@@ -63,7 +64,13 @@ const state = {
   link: '',
   ghostScore: -1,
   grottoes: 0,
-  haul: { doubloons: 0, bricks: 0, portals: 0 } as Haul,
+  haul: { doubloons: 0, bricks: 0, portals: 0, diveCoins: 0 } as Haul,
+  /** Goals the last run moved, the dive skill it earned, and whether that opened the second dive. */
+  moved: [] as { goal: Goal; done: boolean }[],
+  skill: 0,
+  opened: false,
+  /** The dive shown on the animal screen. */
+  dive: 0,
   gained: { gained: 0, from: 1, to: 1 },
   fresh: [] as AnimalId[],
 };
@@ -71,9 +78,12 @@ const save = loadSave();
 const unlocked = (id: AnimalId): boolean => isUnlocked(id, state.best, save);
 if (!unlocked(state.animal)) state.animal = 'seal';
 state.looking = state.animal;
+const extras = loadExtras();
+const openAnimals = (): AnimalId[] => playableIds().filter(unlocked);
+if (extras.goals.length < 3) { fillGoals(extras, openAnimals(), save.xp, Math.random); writeExtras(extras); }
 
 const levelNow = (id: AnimalId): number => levelFor(save.xp[id] ?? 0).level;
-const freeSetup = (): Setup => ({ kind: 'free', animal: state.animal, map: state.map, difficulty: state.difficulty, level: levelNow(state.animal) });
+const freeSetup = (): Setup => ({ kind: 'free', animal: state.animal, map: state.map, difficulty: state.difficulty, level: levelNow(state.animal), dive: chosenDive(extras, state.animal) });
 /** The run on screen now, or the last one. */
 let now: Setup = freeSetup();
 
@@ -94,8 +104,8 @@ const thumb = (id: string): string => {
 };
 
 /** The path of an animal's dive, drawn to scale so the shapes can be compared. */
-function diveSvg(id: AnimalId): string {
-  return drawDive(animal(id).dive, animalPhysics(id));
+function diveSvg(id: AnimalId, which: number): string {
+  return drawDive(diveOf(id, which), animalPhysics(id));
 }
 
 const levelBar = (id: AnimalId): string => {
@@ -152,12 +162,22 @@ function boot(): void {
   };
   measure();
 
+  const counts = (): RunCounts => { const h = game.tally(); return { score: state.score, coins: state.coins, diveCoins: h.diveCoins, bricks: h.bricks, doubloons: h.doubloons, portals: h.portals, hatches: game.hatches, animal: now.animal, map: now.map }; };
+  /** Goals already announced in this run. */
+  const cheered = new Set<Goal>();
+  /** Says so the moment a goal is reached. It is paid at the end of the run. */
+  const cheer = (): void => {
+    if (now.kind === 'replay' || !unlocked(now.animal)) return;
+    const run = counts();
+    for (const g of extras.goals) if (!cheered.has(g) && progress(g, run) >= goalNeed(g)) { cheered.add(g); toast(`GOAL! ${goalText(g)}`); sound.play('level'); }
+  };
+
   const game = new Game(canvas, H, {
     onStart: () => { state.started = true; render(); },
-    onScore: (n) => { state.score = n; const el = ui.querySelector('[data-score]'); if (el) el.textContent = pad(n); },
-    onCoins: (n) => { state.coins = n; const el = ui.querySelector('[data-coins]'); if (el) el.textContent = String(n); },
+    onScore: (n) => { state.score = n; cheer(); const el = ui.querySelector('[data-score]'); if (el) el.textContent = pad(n); },
+    onCoins: (n) => { state.coins = n; cheer(); const el = ui.querySelector('[data-coins]'); if (el) el.textContent = String(n); },
     onLives: () => render(),
-    onArea: (name) => toast(name + '!'),
+    onArea: (name) => { toast(name + '!'); cheer(); },
     onBonus: (what, points) => { if (what === 'doubloon') toast(`DOUBLOON! +${points}`);
       const el = ui.querySelector('[data-score]');
       if (el) { el.classList.remove('bump'); void (el as HTMLElement).offsetWidth; el.classList.add('bump'); }      // reading the width restarts the animation
@@ -181,10 +201,18 @@ function boot(): void {
       if (coins > 0) { state.bank += coins; write(KEY.bank, String(state.bank)); }
       // a borrowed animal that is still locked earns nothing, so daily runs cannot open animals by themselves
       const mine = before.includes(now.animal);
-      state.gained = !mine ? { gained: 0, from: 1, to: 1 } : awardRun(save, now.animal, { score: n, coins, grottoes, difficulty: now.difficulty, portals: state.haul.portals, doubloons: state.haul.doubloons });
+      const run0 = counts();
+      state.moved = mine ? applyRun(extras, run0, before, save.xp, Math.random) : [];
+      const hadSecond = secondOpen(extras, now.animal);
+      state.skill = mine && !hadSecond ? skillForRun(run0) : 0;
+      if (state.skill) extras.skill[now.animal] = (extras.skill[now.animal] ?? 0) + state.skill;
+      state.opened = !hadSecond && secondOpen(extras, now.animal);
+      writeExtras(extras);
+      const goalXpTotal = state.moved.reduce((sum, m) => sum + (m.done ? goalXp(m.goal) : 0), 0);
+      state.gained = !mine ? { gained: 0, from: 1, to: 1 } : awardRun(save, now.animal, { score: n, coins, grottoes, difficulty: now.difficulty, portals: state.haul.portals, doubloons: state.haul.doubloons }, goalXpTotal);
       writeSave(save);
       state.fresh = playableIds().filter((id) => unlocked(id) && !before.includes(id));
-      if (state.newBest) sound.play('record'); else if (state.gained.to > state.gained.from) sound.play('level');
+      if (state.newBest) sound.play('record'); else if (state.gained.to > state.gained.from || state.opened) sound.play('level');
       state.screen = 'over';
       state.overAt = performance.now();
       state.flagged = false;
@@ -240,6 +268,7 @@ function boot(): void {
     state.coins = 0;
     state.started = false;
     state.ghostScore = -1;
+    cheered.clear();
     game.pace = 1;
     game.setPaused(false);
     measure();
@@ -248,7 +277,7 @@ function boot(): void {
     const perks = perksAt(now.level);
     if (now.kind === 'replay') game.replay(now.ghost!, perks);
     else {
-      game.start(now.animal, now.map, now.difficulty, now.seed, true, perks);
+      game.start(now.animal, now.map, now.difficulty, now.seed, true, perks, now.dive);
       if (now.ghost) game.race(now.ghost, perks);
     }
     applyLayout();
@@ -275,6 +304,12 @@ function boot(): void {
     render();
   };
   const soundButton = (): string => `<button class="nes-btn sound" data-act="sound" aria-pressed="${sound.on}" aria-label="Sound"><svg class="px" viewBox="0 0 11 9" width="22" height="18" aria-hidden="true"><path fill="#212529" d="M0 3h2v3h-2zM2 2h1v5h-1zM3 1h1v7h-1zM4 0h1v9h-1z${sound.on ? 'M6 3h1v3h-1zM8 1h1v1h-1zM9 2h1v5h-1zM8 7h1v1h-1z' : 'M6 2h1v1h-1zM7 3h1v1h-1zM8 4h1v1h-1zM9 5h1v1h-1zM10 6h1v1h-1zM10 2h1v1h-1zM9 3h1v1h-1zM7 5h1v1h-1zM6 6h1v1h-1z'}"/></svg></button>`;
+  /** Before a run: the goals it can move, or how the map works for a new player. */
+  const tips = (): string => {
+    const mine = now.kind !== 'replay' && state.best >= 5 && unlocked(now.animal) ? extras.goals.filter((g) => fits(g, now.animal, now.map)) : [];
+    if (mine.length) return `<p class="small shadow">${mine.map((g) => `${goalText(g)} <span class="gold">${g.have}/${goalNeed(g)}</span>`).join('<br>')}</p>`;
+    return `${LEVELS.maps[now.map].grotto ? '<p class="small shadow">DIVE THROUGH <span class="gold">CRACKED FLOOR</span> FOR A BONUS</p>' : ''}<p class="small shadow">SWIM INTO <span class="gold">PIPES</span> TO TRAVEL</p>`;
+  };
   const linkBox = (): string => state.link ? `<input class="link" readonly aria-label="Link to this run" value="${esc(state.link)}"><p class="small center">COPY THIS LINK</p>` : '';
   const where = (map: string, difficulty: string): string => `${esc(LEVELS.maps[map].name)} &middot; ${esc(LEVELS.difficulties[difficulty].name)}`;
   const heading = (text: string): string => `<div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>${text}</h2></div>`;
@@ -292,7 +327,7 @@ function boot(): void {
           <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${esc(d)}">${esc(LEVELS.difficulties[d].name)}</button>`).join('')}</div>
         </div>
         <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
-        <div class="pair"><button class="nes-btn is-success" data-act="daily">DAILY CAVE</button><button class="nes-btn is-warning" data-act="animals">ANIMALS</button></div>
+        <div class="trio"><button class="nes-btn is-success" data-act="daily">DAILY</button><button class="nes-btn is-warning" data-act="goals">GOALS</button><button class="nes-btn is-warning" data-act="animals">ANIMALS</button></div>
       </div>
     </div>`,
 
@@ -334,6 +369,17 @@ function boot(): void {
       </div>`;
     },
 
+    goals: (): string => `<div class="screen">
+      ${heading('GOALS')}
+      <p class="small" style="padding:0 4px">FINISH ONE FOR XP. IT GOES TO THE ANIMAL YOU SWIM WITH, AND A NEW GOAL OPENS.</p>
+      ${extras.goals.map((g, i) => `<div class="nes-container is-dark vbox card" style="gap:10px">
+        <div class="hbox" style="justify-content:space-between;gap:10px;align-items:flex-start"><span style="font-size:11px;line-height:1.5">${goalText(g)}</span><span class="small gold" style="white-space:nowrap">+${goalXp(g)} XP</span></div>
+        <div class="hbox" style="gap:10px;min-height:28px">${g.animal ? animalSvg(g.animal, 2) : g.map ? `<img src="${thumb(g.map)}" alt="" style="width:46px;image-rendering:pixelated">` : ''}<span class="small">${esc(goalWhere(g))}</span></div>
+        <div class="hbox" style="gap:10px"><progress class="nes-progress is-success grow" value="${g.have}" max="${goalNeed(g)}"></progress><span class="small">${g.have}/${goalNeed(g)}</span></div>
+        <div class="pair"><button class="nes-btn is-primary" data-act="play-goal" data-id="${i}">PLAY</button><button class="nes-btn" data-act="swap" data-id="${i}">SWAP</button></div>
+      </div>`).join('')}
+    </div>`,
+
     animals: (): string => {
       const id = state.looking;
       const a = animal(id);
@@ -347,7 +393,9 @@ function boot(): void {
         <div class="hbox" style="justify-content:space-between"><span class="name">${a.name}</span><span class="small gold">${a.level ?? ''}</span></div>
         <p class="small">${a.blurb ?? ''}</p>
         ${open ? levelBar(id) : `<p class="small gold">LOCKED: ${goal.text}</p><progress class="nes-progress is-warning" value="${goal.have}" max="${goal.need || 1}"></progress>`}
-        <div class="hbox" style="gap:12px;align-items:flex-start">${diveSvg(id)}<div class="vbox" style="gap:6px"><span class="small">DIVE</span><span class="gold" style="font-size:11px">${a.dive.name}</span><span class="small">${a.dive.blurb}</span></div></div>
+        <div class="hbox" style="gap:12px;align-items:flex-start">${diveSvg(id, state.dive)}<div class="vbox" style="gap:6px"><span class="small">DIVE</span><span class="gold" style="font-size:11px">${diveOf(id, state.dive).name}</span><span class="small">${diveOf(id, state.dive).blurb}</span></div></div>
+        <div class="pair dives">${[0, 1].map((n) => `<button class="nes-btn ${state.dive === n ? 'is-warning' : ''}" aria-pressed="${state.dive === n}" data-act="dive" data-id="${n}">${n && !secondOpen(extras, id) ? `SECOND ${extras.skill[id] ?? 0}/${skillNeed()}` : diveOf(id, n).name}</button>`).join('')}</div>
+        ${state.dive === 1 && !secondOpen(extras, id) ? `<p class="small gold">${open ? '' : 'UNLOCK THIS ANIMAL FIRST. '}EARN DIVE SKILL TO OPEN IT: +${ROSTER.progression.skill.perDiveCoin} FOR A COIN TAKEN IN A DIVE, +${ROSTER.progression.skill.perHatch} FOR A HATCH.</p>` : ''}
         <div class="stats3">
           ${([['WEIGHT', stats.weight, 'is-primary'], ['POWER', stats.power, 'is-success'], ['AGILITY', stats.agility, 'is-warning']] as [string, number, string][])
           .map(([n, v, cls]) => `<span>${n}</span><progress class="nes-progress ${cls}" value="${v}" max="200"></progress><span>${v}</span>`).join('')}
@@ -374,9 +422,8 @@ function boot(): void {
       ${now.kind === 'replay' ? `<div class="hbox replay"><button class="nes-btn" data-act="pace">${game.pace}X</button><button class="nes-btn" data-act="boxes">${game.showHitboxes ? 'HIDE' : 'SHOW'} HITBOXES</button><button class="nes-btn" data-act="leave">EXIT</button></div>` : ''}
       ${state.started || game.isPaused() ? '' : `<div class="vbox center hint" style="gap:14px">
         <p class="shadow blink">TAP TO START</p>
-        <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">&lt; LEFT SIDE<br>SWIM UP</p><p class="small shadow" style="text-align:right">RIGHT SIDE &gt;<br>${animal(now.animal).dive.name}</p></div>
-        ${LEVELS.maps[now.map].grotto ? '<p class="small shadow">DIVE THROUGH <span class="gold">CRACKED FLOOR</span> FOR A BONUS</p>' : ''}
-        <p class="small shadow">SWIM INTO <span class="gold">PIPES</span> TO TRAVEL</p>
+        <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">&lt; LEFT SIDE<br>SWIM UP</p><p class="small shadow" style="text-align:right">RIGHT SIDE &gt;<br>${diveOf(now.animal, now.dive).name}</p></div>
+        ${tips()}
       </div>`}
     ${game.isPaused() ? soundButton() : ''}</div>`,
 
@@ -402,6 +449,8 @@ function boot(): void {
         <div class="hbox" style="justify-content:space-between"><span class="small">${animal(now.animal).name}</span><span class="small gold">${unlocked(now.animal) ? `+${g.gained} XP` : 'ON LOAN'}</span></div>
         ${unlocked(now.animal) ? levelBar(now.animal) : '<p class="small">UNLOCK THIS ANIMAL TO EARN XP WITH IT</p>'}
         ${g.to > g.from ? `<p class="gold center blink">LEVEL UP! ${g.from} &gt; ${g.to}</p>` : ''}
+        ${state.moved.map(({ goal, done }) => `<div class="hbox" style="justify-content:space-between;gap:10px"><span class="small ${done ? 'gold' : ''}">${done ? 'GOAL! ' : ''}${goalText(goal)}</span><span class="small ${done ? 'gold' : ''}" style="white-space:nowrap">${done ? `+${goalXp(goal)} XP` : `${goal.have}/${goalNeed(goal)}`}</span></div>`).join('')}
+        ${state.opened ? `<p class="gold center blink">SECOND DIVE OPEN: ${diveOf(now.animal, 1).name}!</p>` : state.skill ? `<div class="hbox" style="justify-content:space-between"><span class="small">DIVE SKILL +${state.skill}</span><span class="small">${extras.skill[now.animal]}/${skillNeed()}</span></div>` : ''}
         ${state.fresh.map((id) => `<div class="hbox center" style="gap:10px;justify-content:center">${animalSvg(id, 2)}<span class="gold" style="font-size:10px">${animal(id).name} UNLOCKED!</span></div>`).join('')}
       </div>
       ${next && goal && now.kind === 'free' ? `<div class="nes-container is-dark with-title"><p class="title">NEXT UNLOCK</p>
@@ -430,7 +479,7 @@ function boot(): void {
   const act = (name: string, id?: string): void => {
     sound.play('button');
     if (name === 'play') return play(freeSetup());
-    if (name === 'again') return play(now.kind === 'free' ? { ...freeSetup(), animal: now.animal, map: now.map, difficulty: now.difficulty, level: levelNow(now.animal) } : now.kind === 'daily' ? dailySetup() : now);
+    if (name === 'again') return play(now.kind === 'free' ? { ...freeSetup(), animal: now.animal, map: now.map, difficulty: now.difficulty, level: levelNow(now.animal), dive: chosenDive(extras, now.animal) } : now.kind === 'daily' ? dailySetup() : now);
     if (name === 'play-daily') return play(dailySetup());
     const sent = state.sent && typeof state.sent !== 'string' ? state.sent : null;
     if (name === 'race-sent' && sent) return play(raceSetup(sent));
@@ -441,6 +490,20 @@ function boot(): void {
     if (name === 'leave') { game.stop(); game.showHitboxes = false; game.pace = 1; now = finished; state.screen = after; if (after === 'over' && state.last) state.score = state.last.score; measure(); game.resize(H, playing() ? now.map : state.map); applyLayout(); }
     if (name === 'pace') game.pace = game.pace === 1 ? 2 : game.pace === 2 ? 4 : 1;
     if (name === 'boxes') game.showHitboxes = !game.showHitboxes;
+    if (name === 'swap') { const i = Number(id); extras.goals[i] = newGoal(extras, i, openAnimals(), save.xp, Math.random, '', extras.goals[i]); writeExtras(extras); }
+    if (name === 'play-goal') {
+      const g = extras.goals[Number(id)];
+      if (g.animal) { state.animal = g.animal; write(KEY.animal, g.animal); }
+      const map = g.map ?? (possible(g.kind, state.map) ? state.map : mapIds().find((m) => possible(g.kind, m))!);
+      state.map = map;
+      write(KEY.map, map);
+      return play(freeSetup());
+    }
+    if (name === 'dive') {
+      state.dive = Number(id);
+      const who = state.looking;
+      if (secondOpen(extras, who)) { extras.second = extras.second.filter((x) => x !== who); if (state.dive === 1) extras.second.push(who); writeExtras(extras); }
+    }
     if (name === 'daily') { state.screen = 'daily'; state.copied = ''; state.link = ''; }
     if (name === 'sound') { sound.on = !sound.on; write(SOUND_KEY, sound.on ? 'on' : 'off'); if (sound.on) sound.wake(); else sound.sleep(); }
     if (name === 'pause') game.setPaused(!game.isPaused());
@@ -450,14 +513,14 @@ function boot(): void {
       const runs = savedRuns() as { unfair: boolean }[];
       if (runs.length) { runs[runs.length - 1].unfair = true; write(RUNS_KEY, JSON.stringify(runs)); }
     }
-    if (name === 'menu' || name === 'animals' || name === 'maps') {
-      game.stop(); state.screen = name; state.looking = state.animal;
+    if (name === 'menu' || name === 'animals' || name === 'maps' || name === 'goals') {
+      game.stop(); state.screen = name; state.looking = state.animal; state.dive = chosenDive(extras, state.animal);
       if (location.hash.startsWith('#run=')) history.replaceState(null, '', location.pathname + location.search);
       measure(); game.resize(H, state.map); applyLayout();
     }
     if (name === 'map' && id) { state.map = id; write(KEY.map, id); state.screen = 'menu'; measure(); game.resize(H, id); applyLayout(); }
     if (name === 'difficulty' && id) { state.difficulty = id; write(KEY.difficulty, id); }
-    if (name === 'look' && id) { state.looking = id; if (unlocked(id)) { state.animal = id; write(KEY.animal, id); } }
+    if (name === 'look' && id) { state.looking = id; state.dive = chosenDive(extras, id); if (unlocked(id)) { state.animal = id; write(KEY.animal, id); } }
     render();
   };
 

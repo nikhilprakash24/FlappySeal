@@ -3,7 +3,7 @@
 import { playableIds } from './animals';
 import { LEVELS, mapIds } from './levels';
 
-export interface Daily { number: number; seed: number; map: string; animal: string; difficulty: string; level: number }
+export interface Daily { number: number; seed: number; map: string; animal: string; difficulty: string; level: number; dive: number }
 
 /** Day 1. */
 const FIRST = Date.UTC(2027, 0, 1);
@@ -22,5 +22,6 @@ export function dailyFor(date: Date): Daily {
     animal: animals[wrap(number * 5 + Math.floor(number / maps.length), animals.length)],
     difficulty: 'normal',
     level: 1,
+    dive: 0,
   };
 }

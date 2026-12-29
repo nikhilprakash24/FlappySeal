@@ -8,8 +8,8 @@ Adding an animal, or giving one a new dive, needs no code. `tune.html` edits the
 1. Copy an entry under `animals` and give it a new key. With `"status": "planned"` it needs only
    `name`, `status`, `handling` and `dive`, and stays off the menu.
 2. Pick a `handling` type (below).
-3. Write its `dive`. The tests refuse a dive whose path, surge and guard copy another animal's.
-4. When the picture is ready, add `sprite` and `hitboxes`, set an `unlock`, fill in the menu fields
+3. Write its `dive`. The tests refuse a dive whose path, surge and guard copy another one.
+4. When the picture is ready, add `sprite`, `hitboxes` and a `second` dive, set an `unlock`, fill in the menu fields
    (`short`, `blurb`, `level`, `size`, `stats`) and change `status` to `playable`. It appears on the
    ANIMALS screen.
 5. Run `npm run test:run`. It plays the new animal through every hatch map and checks its hitboxes.
@@ -24,6 +24,7 @@ The eight planned animals in the file now are placeholders until the final list 
 | `handling` | Which swimming type it uses |
 | `unlock` | Every condition must be met. `best`: high score. `levels`: all animal levels added up. `{}`: free |
 | `dive` | What the right-hand tap does |
+| `second` | The dive the animal can earn. Playable animals need one. |
 | `hitboxes` | The solid parts, as boxes in picture pixels from the top left |
 | `sprite` | `colors`: one letter per colour. `rows`: the picture, `.` is empty |
 | `level`, `size`, `stats` | Labels on the animal screen. They change nothing in play. |
@@ -70,6 +71,23 @@ speed. A dive with no `path` is a single push, which is how the harbor seal has 
 | Walrus | ANCHOR DROP | Small hop, then the hardest drop |
 | Manta | LONG GLIDE | Shallow slope that surges forward |
 | Planned | LANCE, BREACH, AMBUSH, BUBBLE BOB, JET STEPS, FLUTTER, SLASH, BALLOON | Written and running in the tests, waiting for pictures |
+
+### Second dives
+
+Every playable animal has a `second` dive with the same fields. It opens with dive skill
+([PROGRESSION.md](PROGRESSION.md)) and is then chosen on the ANIMALS screen. A second dive must gain
+something and give something up; a test compares the two.
+
+| Animal | Second dive | Gains | Gives up |
+| --- | --- | --- | --- |
+| Harbor seal | BARREL ROLL | An even pace, good for a row of coins | Cannot be chained |
+| Otter | PEBBLE DROP | Ready again almost at once | Shorter, and a smaller hatch window |
+| Sea lion | BULL RUSH | Surges forward | Much shallower, longer recharge |
+| Penguin | TOBOGGAN | Deeper slide with a surge | Does not come back up; longer recharge |
+| Turtle | LAZY SINK | Short recharge, can stop at any time | No protection |
+| Dolphin | HURDLE | Clears something first, longer hatch window | Commits for longer |
+| Walrus | BLUBBER ROLL | Protected for the first half | Shallower, very long recharge |
+| Manta | WING FOLD | Steep, quick to recharge | No surge, shorter hatch window |
 
 ## Hitboxes
 

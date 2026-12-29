@@ -91,3 +91,5 @@ svg.px { display: block; shape-rendering: crispEdges; }
 .bump { animation: bump .22s steps(4, end); }
 @keyframes bump { 40% { transform: scale(1.25); } }
 @media (prefers-reduced-motion: reduce) { .bump, .blink { animation: none; } }
+
+.dives .nes-btn { font-size: 9px; padding: 8px 4px; }

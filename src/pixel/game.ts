@@ -3,12 +3,13 @@
  * Everything about what appears where comes from levels.json, through the Generator.
  */
 
-import { animal as animalConfig, animalPhysics } from './animals';
+import { animalPhysics } from './animals';
 import {
   animalArt, drawAnimal, drawCoin, drawCurrent, drawDarkness, drawTunnel, FLOOR_H, PIECES, THEMES, TUNNEL_SKINS,
   type AnimalArt, type AnimalId, type Ctx, type Obstacle, type Rect,
 } from './art';
 import { Dive, diveTrace } from './dive';
+import { diveOf } from './goals';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
 import type { RunRecord } from './replay';
@@ -51,7 +52,7 @@ interface Outside {
   currents: Current[]; treasure: Treasure; speed: number; length: number; door: Door | null;
 }
 /** What a run collected besides its score and coins. */
-export interface Haul { doubloons: number; bricks: number; portals: number }
+export interface Haul { doubloons: number; bricks: number; portals: number; diveCoins: number }
 
 /** Three by five pixels each, one number per row. */
 const DIGITS: Record<string, number[]> = {
@@ -250,7 +251,7 @@ export class Game {
   private script: RunRecord | null = null;
   private nextTap = 0;
   private ghost: Game | null = null;
-  private run = { seed: 0, animal: '', map: '', difficulty: '', taps: [] as [number, number][] };
+  private run = { seed: 0, animal: '', map: '', difficulty: '', dive: 0, taps: [] as [number, number][] };
   private ctx: Ctx;
   private events: GameEvents;
   private state: State = 'over';
@@ -273,7 +274,7 @@ export class Game {
   private travelled = 0;
   private outside: Outside | null = null;
   private grottoes = 0;
-  private haul: Haul = { doubloons: 0, bricks: 0, portals: 0 };
+  private haul: Haul = { doubloons: 0, bricks: 0, portals: 0, diveCoins: 0 };
   private bonus = 0;
   /** Obstacles passed on an open-water map. */
   private cleared = 0;
@@ -338,17 +339,17 @@ export class Game {
 
   /** Sets up a run. With `animate` false nothing is scheduled, for stepping by hand in simulations. */
   start(animal: AnimalId, mapId: string, difficultyId: string, seed = (Math.random() * 2 ** 32) >>> 0, animate = true,
-    perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 }): void {
+    perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 }, dive = 0): void {
     this.animalId = animal;
     this.diffId = difficultyId;
     this.seed = seed;
     this.perks = perks;
-    this.dive = new Dive(animalConfig(animal).dive, perks.cooldownScale);
+    this.dive = new Dive(diveOf(animal, dive), perks.cooldownScale);
     this.upWaiting = false;
     this.outside = null;
     this.travelled = 0;
     this.grottoes = 0;
-    this.haul = { doubloons: 0, bricks: 0, portals: 0 };
+    this.haul = { doubloons: 0, bricks: 0, portals: 0, diveCoins: 0 };
     this.bonus = 0;
     this.cleared = 0;
     this.swum = 0;
@@ -373,7 +374,7 @@ export class Game {
     this.passed = 0;
     this.camY = 0;
     this.tick = 0;
-    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', taps: [] };
+    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', dive, taps: [] };
     if (this.tun) {
       this.tun.ensure(this.W + 200);
       this.y = this.tun.lane[this.px] - this.art.h / 2;
@@ -420,6 +421,9 @@ export class Game {
     return this.paused;
   }
 
+  /** Hatches broken so far. */
+  get hatches(): number { return this.grottoes; }
+
   tally(): Haul { return { ...this.haul }; }
 
   livesLeft(): number {
@@ -429,7 +433,7 @@ export class Game {
   /** Plays a recorded run from its start. */
   replay(run: RunRecord, perks: RunPerks, animate = true): void {
     if (!LEVELS.maps[run.map].tunnel) this.resize(run.height, run.map);      // a tunnel is the same at any height
-    this.start(run.animal, run.map, run.difficulty, run.seed, animate, perks);
+    this.start(run.animal, run.map, run.difficulty, run.seed, animate, perks, run.dive);
     this.script = run;
   }
 
@@ -798,6 +802,7 @@ export class Game {
     for (const coin of this.coins) coin.x -= v;
     this.coins = this.coins.filter((coin) => {
       if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
+        if (this.dive.active) this.haul.diveCoins++;
         this.events.onCoins(++this.coinCount);
         this.events.onCue?.('coin');
         this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });
@@ -930,6 +935,7 @@ export class Game {
     for (const coin of this.coins) coin.x -= v;
     this.coins = this.coins.filter((coin) => {
       if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
+        if (this.dive.active) this.haul.diveCoins++;
         this.events.onCoins(++this.coinCount);
         this.events.onCue?.('coin');
         this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });

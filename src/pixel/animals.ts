@@ -26,6 +26,8 @@ export interface AnimalConfig {
   /** Every condition named must be met. `best` is the high score, `levels` the sum of all animal levels. */
   unlock?: { best?: number; levels?: number };
   dive: DiveSpec;
+  /** Earned with dive skill, then chosen on the animal screen. Different, never simply better. */
+  second?: DiveSpec;
   /** Solid parts, in sprite pixels from its top-left. */
   hitboxes?: HitRect[];
   sprite?: { colors: Record<string, string>; rows: string[] };
@@ -34,6 +36,8 @@ export interface AnimalConfig {
 export interface Progression {
   xp: { perPoint: number; perCoin: number; perGrotto: number; perPortal?: number; perDoubloon?: number; difficulty: Record<string, number> };
   curve: { base: number; growth: number; maxLevel: number };
+  /** Dive skill: what a run earns, and how much opens an animal's second dive. */
+  skill: { perDiveCoin: number; perHatch: number; need: number };
   perks: { mercySecondsPerLevel: number; cooldownCutPerLevel: number };
 }
 
@@ -51,6 +55,10 @@ function load(): AnimalFile {
     const saved = localStorage.getItem(OVERRIDE_KEY);
     if (saved) {
       const file = JSON.parse(saved) as AnimalFile;
+      // numbers saved before second dives existed: keep them and fill in the rest
+      const ours = shipped();
+      file.progression.skill ??= ours.progression.skill;
+      for (const [id, a] of Object.entries(file.animals)) if (!a.second && ours.animals[id]?.second) a.second = ours.animals[id].second;
       if (!animalProblems(file).length) return file;
     }
   } catch { /* no storage, or a bad override: fall back to the shipped file */ }
@@ -90,16 +98,18 @@ export function animalProblems(file: AnimalFile): string[] {
   for (const [id, a] of Object.entries(file.animals)) {
     const bad = (text: string): void => { out.push(`${id}: ${text}`); };
     if (!file.handling[a.handling]) bad(`unknown handling "${a.handling}"`);
-    const d = a.dive;
-    const signature = JSON.stringify([d.path ?? 'push', d.surge ?? 1, d.guard ?? false]);
-    if (pictures.has(signature)) bad('dive is a copy of another animal\'s'); else pictures.add(signature);
-    if (d.path) {
-      if (d.path.length < 2 || d.path[0][0] !== 0) bad('dive path needs two or more keys, the first at step 0');
-      if (d.path.some((k, i) => i > 0 && k[0] <= d.path![i - 1][0])) bad('dive path steps must increase');
+    for (const d of a.second ? [a.dive, a.second] : [a.dive]) {
+      const signature = JSON.stringify([d.path ?? 'push', d.surge ?? 1, d.guard ?? false]);
+      if (pictures.has(signature)) bad(`dive ${d.name} is a copy of another dive`); else pictures.add(signature);
+      if (d.path) {
+        if (d.path.length < 2 || d.path[0][0] !== 0) bad('dive path needs two or more keys, the first at step 0');
+        if (d.path.some((k, i) => i > 0 && k[0] <= d.path![i - 1][0])) bad('dive path steps must increase');
+      }
+      if (d.commit > diveLength(d)) bad('dive commit is longer than the dive');
+      if (d.smash[0] > d.smash[1] || d.smash[1] > diveLength(d)) bad('dive smash window falls outside the dive');
     }
-    if (d.commit > diveLength(d)) bad('dive commit is longer than the dive');
-    if (d.smash[0] > d.smash[1] || d.smash[1] > diveLength(d)) bad('dive smash window falls outside the dive');
     if (a.status !== 'playable') continue;
+    if (!a.second) bad('playable animals need a second dive');
     if (!a.sprite || !a.hitboxes?.length) { bad('playable animals need a sprite and hitboxes'); continue; }
     const { rows, colors } = a.sprite;
     if (rows.some((r) => r.length !== rows[0].length)) bad('sprite rows differ in length');

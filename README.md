@@ -3,7 +3,7 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**Version 2.0.0-beta.2.** What changed is in [CHANGELOG.md](CHANGELOG.md).
+**Version 2.0.0-beta.3.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 **[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
@@ -24,6 +24,7 @@ npm run build        # the site, in dist/
 - 8 playable animals, each with its own dive and hitboxes, and 8 more planned.
 - Levelling: runs earn XP for the animal that swam them, and levels open more animals.
 - Hatches a dive breaks open, portals to seven areas, doubloons, and bricks to bump.
+- Three goals at a time, and a second dive to earn for every animal.
 - A daily cave, ghosts, replays and challenge links. See [the v2 plan](docs/V2_PLAN.md).
 - A tuning board that edits every number and plays the result.
 

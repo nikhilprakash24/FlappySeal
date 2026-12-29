@@ -1,6 +1,6 @@
 # Levelling
 
-Part 1 is in the game. Part 2 is a design for later; none of it is built.
+Part 1 is in the game. Part 2 is a design for later.
 
 One rule holds for both: **a level never changes speed, climb, hitboxes or the tunnel.** Every tunnel
 is built for what the animal can do, and scores stay comparable between a new and a long-time player.
@@ -37,16 +37,44 @@ played counts as 0.
 | `src/pixel/progress.ts` | The rules: `xpForRun`, `levelFor`, `perksAt`, `isUnlocked`, `awardRun` |
 | Browser storage, `flappyseal_px_progress` | `{ "v": 1, "xp": { "seal": 120 } }`. Only XP is stored; levels are worked out from it, so changing the curve needs no migration. |
 
+### Goals
+
+Three goals are open at a time: one for any run, one for an animal and one for a map. The animal goal
+avoids the animal with the most XP, and the map goal avoids the map just played, so they point somewhere
+new. A finished goal pays XP to the animal that finished it and is replaced. SWAP replaces a goal for free.
+
+| Goal | Small | Medium | Large |
+| --- | --- | --- | --- |
+| SCORE # IN ONE RUN | 5 | 10 | 20 |
+| COLLECT # COINS | 10 | 25 | 50 |
+| TAKE # COINS IN A DIVE | 3 | 8 | 16 |
+| BUMP # BRICKS | 4 | 10 | 20 |
+| FIND # DOUBLOONS | 2 | 5 | 10 |
+| TAKE # PIPES | 1 | 3 | 6 |
+| BREAK # HATCHES | 1 | 3 | 6 |
+
+They pay 25, 45 and 70 XP. New goals become medium after 6 finished and large after 12. All but the score
+goal add up over runs. The numbers are in `src/pixel/goals.json`.
+
+### Dive skill and second dives
+
+A coin taken during a dive gives 1 skill and a hatch gives 5. At 30, that animal's second dive opens. The
+numbers are `perDiveCoin`, `perHatch` and `need` under `progression.skill` in `animals.json`. The harbor
+seal gets there fastest, because its plain push counts as a dive. That is on purpose: it is everyone's
+first animal, so the first second dive comes early.
+
+- Animals on loan earn no skill and move no goals.
+- The daily cave always uses the first dive. A challenge uses the sender's.
+
+Both are saved in `flappyseal_px_extras`, **apart from the XP**. Every published version shares one browser
+storage, and 1.1.0 reads a changed XP save as damaged and starts the player again.
+
 ## Part 2: the full system, for later
 
 Build in this order. Each step works without the ones after it.
 
-1. **Dive mastery.** Count things only a good dive does: hatches broken, near misses, coins taken in a
-   dive. Reaching a mark opens a *variant* of that animal's dive, such as a corkscrew with four
-   shorter turns. A variant is a second `dive` entry in `animals.json`; the player picks one before the
-   run. Variants must be sidegrades: different, not deeper and faster.
-2. **Goals per animal.** Three small goals at a time ("break 2 hatches in Kelp Forest"), paid in XP.
-   They give a reason to play an animal on a map it is not best at.
+1. **Dive mastery.** Built, see above. Near misses do not count yet.
+2. **Goals.** Built, see above.
 3. **Looks.** Colour sets and bubble trails at set levels. `sprite.colors` is already separate from the
    picture, so a colour set is one more table.
 4. **A use for coins.** Coins buy looks and nothing that changes play.
@@ -57,9 +85,8 @@ What it needs in the code:
 
 | Change | Where |
 | --- | --- |
-| Save format 2: `{ v: 2, xp, mastery, goals, looks, chosen }`, reading format 1 by filling in the rest | `progress.ts`, `loadSave` |
-| A record of the run (hatches, near misses, coins in a dive, what ended it) handed over at game over | `game.ts`; `RunResult` grows |
-| `dives: [...]` per animal and the chosen index at the start of a run | `animals.ts`, `Game.start` |
+| Looks owned and chosen, saved beside the goals. Never change the XP save. | `goals.ts`, `Extras` |
+| Near misses counted during a run | `game.ts`, `Haul` |
 
 Decide before building:
 

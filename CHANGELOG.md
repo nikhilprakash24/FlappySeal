@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-beta.3 (2026-12-29)
+
+- **Goals:** three small ones at a time, one of them for an animal and one for a map. PLAY starts the right run, SWAP gives you another. Finishing one pays XP.
+- **Second dives:** every animal has one to earn. Coins taken in a dive and hatches give dive skill, and 30 opens it. Pick either dive on the ANIMALS screen.
+- Before a run you see the goals it can move, and the game says so the moment you reach one.
+- Levels and unlocks from earlier versions carry over.
+
 ## 2.0.0-beta.2 (2026-12-29)
 
 - **Sound:** swimming, dives, coins, doubloons, bricks, hatches, portals, hits, and records all have one. Coins taken in a row climb in pitch.

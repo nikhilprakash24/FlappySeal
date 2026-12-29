@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import pkg from '../../../package.json';
 import { ROSTER } from '../animals';
+import { GOALS } from '../goals';
 import { SHIPPED_LEVELS as L } from '../levels';
 
 const guides = ['README.md', 'CHANGELOG.md', ...['PIXEL_LEVEL_TUNING', 'ANIMALS_AND_DIVES', 'BONUSES', 'PROGRESSION', 'TUNNEL_ALGORITHMS', 'IMPROVEMENTS', 'RELEASING'].map((n) => `docs/${n}.md`)];
@@ -27,7 +28,10 @@ describe('the guides keep up with the game', () => {
     expect(missing('docs/BONUSES.md', [...Object.values(L.grottoes).map((g) => g.name), ...Object.keys(L.treasure.doubloon), ...Object.keys(L.treasure.brick), ...Object.keys(L.maps.cave.portals!)])).toEqual([]);
   });
   it('dives, handling types and dive fields are in the animal guide', () => {
-    expect(missing('docs/ANIMALS_AND_DIVES.md', [...Object.keys(ROSTER.handling), ...Object.values(ROSTER.animals).flatMap((a) => [a.dive.name, ...Object.keys(a.dive).filter((k) => !['name', 'blurb'].includes(k))])])).toEqual([]);
+    expect(missing('docs/ANIMALS_AND_DIVES.md', [...Object.keys(ROSTER.handling), ...Object.values(ROSTER.animals).flatMap((a) => (a.second ? [a.dive, a.second] : [a.dive])).flatMap((d) => [d.name, ...Object.keys(d).filter((k) => !['name', 'blurb'].includes(k))])])).toEqual([]);
+  });
+  it('every goal is in the levelling guide', () => {
+    expect(missing('docs/PROGRESSION.md', Object.values(GOALS.kinds).map((k) => `| ${k.text} | ${k.need.join(' | ')} |`))).toEqual([]);
   });
   it('the readme and changelog name the current version', () => {
     expect(text('README.md')).toContain(pkg.version);
