@@ -1,7 +1,9 @@
 # Changelog
 
-## 2.0.0-beta.4 (not published yet)
+## 2.0.0-beta.4 (2026-12-29)
 
+- New players start on The Trench, which has three lives. Anyone who already has a score keeps their map.
+- The river otter is now labelled EASY and the sea lion HARD, which is how they play. Only the labels changed.
 - **Fixed:** on Ice Shelf, over a third of the hanging ice keels were placed in the only way through. Large animals sometimes had no way past. They now always hang above it.
 - For developers: `npm run balance` measures difficulty with simulated players, and `npm run runs` reads run links testers send.
 

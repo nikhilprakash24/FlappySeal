@@ -124,7 +124,7 @@
       "blurb": "Light and nimble",
       "status": "playable",
       "handling": "nimble",
-      "level": "HARD",
+      "level": "EASY",
       "size": "SMALL",
       "stats": {
         "weight": 65,
@@ -183,7 +183,7 @@
       "blurb": "Heavy and powerful",
       "status": "playable",
       "handling": "heavy",
-      "level": "EASY",
+      "level": "HARD",
       "size": "LARGE",
       "stats": {
         "weight": 135,

@@ -40,12 +40,21 @@ const SOUND_KEY = 'flappyseal_px_sound';
 const sound = new Sound(read(SOUND_KEY) !== 'off');
 const savedRuns = (): unknown[] => { try { return JSON.parse(read(RUNS_KEY) ?? '[]') as unknown[]; } catch { return []; } };
 
+/** The last map chosen. New players start on a map with three lives; anyone with a score keeps the old default. */
+function firstMap(): string {
+  const saved = read(KEY.map) ?? '';
+  if (mapIds().includes(saved)) return saved;
+  const map = !Number(read(KEY.best)) && mapIds().includes('trench') ? 'trench' : mapIds()[0];
+  write(KEY.map, map);
+  return map;
+}
+
 const state = {
   screen: 'menu' as 'menu' | 'maps' | 'animals' | 'goals' | 'daily' | 'sent' | 'play' | 'over',
   animal: (playableIds().includes(read(KEY.animal) ?? '') ? read(KEY.animal) : 'seal') as AnimalId,
   /** The animal whose card is open: it can be one that is still locked. */
   looking: 'seal' as AnimalId,
-  map: mapIds().includes(read(KEY.map) ?? '') ? read(KEY.map)! : mapIds()[0],
+  map: firstMap(),
   difficulty: difficultyIds().includes(read(KEY.difficulty) ?? '') ? read(KEY.difficulty)! : 'normal',
   best: Number(read(KEY.best)) || 0,
   bank: Number(read(KEY.bank)) || 0,
