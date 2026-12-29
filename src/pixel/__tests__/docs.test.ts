@@ -6,7 +6,7 @@ import { ROSTER } from '../animals';
 import { GOALS } from '../goals';
 import { SHIPPED_LEVELS as L } from '../levels';
 
-const guides = ['README.md', 'CHANGELOG.md', ...['PIXEL_LEVEL_TUNING', 'ANIMALS_AND_DIVES', 'BONUSES', 'PROGRESSION', 'TUNNEL_ALGORITHMS', 'IMPROVEMENTS', 'RELEASING'].map((n) => `docs/${n}.md`)];
+const guides = ['README.md', 'CHANGELOG.md', ...['PIXEL_LEVEL_TUNING', 'ANIMALS_AND_DIVES', 'BONUSES', 'PROGRESSION', 'TUNNEL_ALGORITHMS', 'IMPROVEMENTS', 'RELEASING', 'BALANCE', 'V2_PLAN', 'SOUND'].map((n) => `docs/${n}.md`)];
 const text = (f: string): string => readFileSync(f, 'utf8');
 const missing = (f: string, words: string[]): string[] => { const t = text(f).toLowerCase(); return [...new Set(words)].filter((w) => !t.includes(w.toLowerCase())); };
 

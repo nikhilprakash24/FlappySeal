@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0-beta.4 (not published yet)
+
+- **Fixed:** on Ice Shelf, over a third of the hanging ice keels were placed in the only way through. Large animals sometimes had no way past. They now always hang above it.
+- For developers: `npm run balance` measures difficulty with simulated players, and `npm run runs` reads run links testers send.
+
 ## 2.0.0-beta.3 (2026-12-29)
 
 - **Goals:** three small ones at a time, one of them for an animal and one for a map. PLAY starts the right run, SWAP gives you another. Finishing one pays XP.

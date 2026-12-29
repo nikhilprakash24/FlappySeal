@@ -10,7 +10,7 @@ It ships in four steps. Each is playable, and each has a test that decides wheth
 | 1. Shared runs | Daily cave, ghosts, challenge links, replays, unfair runs you can send | Testers play the daily on two different days, and at least one link gets raced | Built, in 2.0.0-beta.1 |
 | 2. Sound and feel | Taps, coins, bricks, portals and hits have sounds; a mute button; a small pop on pickups | Testers leave it on | Built, in 2.0.0-beta.2 |
 | 3. Goals and mastery | Three small goals at a time, and a second dive to earn for each animal | Testers try an animal they had stopped using | Built, in 2.0.0-beta.3 |
-| 4. Balance from real runs | Difficulty set from runs testers sent, and simulated players that match people | Simulated and real scores roughly agree | Next. Needs about 30 sent runs |
+| 4. Balance from real runs | Difficulty set from runs testers sent, and simulated players that match people | Simulated and real scores roughly agree | Tools built and first audit done, see [BALANCE.md](BALANCE.md). Needs about 30 sent runs |
 
 Not in version 2: leaderboards (they need a server that replays runs to catch cheating), adverts and
 purchases, new maps, and the Unity port.

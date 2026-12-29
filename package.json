@@ -1,6 +1,6 @@
 {
   "name": "flappy-seal",
-  "version": "2.0.0-beta.3",
+  "version": "2.0.0-beta.4",
   "description": "Underwater seal game with dual-control mechanics",
   "type": "module",
   "scripts": {
@@ -13,7 +13,9 @@
     "test:run": "vitest run",
     "coverage": "vitest run --coverage",
     "sync:levels": "cp src/pixel/levels.json unity/FlappySealUnity/Assets/FlappySeal/Resources/levels.json",
-    "publish:site": "bash scripts/publish-site.sh"
+    "publish:site": "bash scripts/publish-site.sh",
+    "balance": "node scripts/balance.mjs",
+    "runs": "node scripts/runs.mjs"
   },
   "dependencies": {
     "@fontsource/press-start-2p": "5.3.1",

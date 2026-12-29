@@ -194,7 +194,8 @@ export class Generator {
     const sides = [lane - clear, lane + clear].filter(fits);
     const preferred = sides.filter(liked);
     const choice = preferred.length ? preferred : sides;
-    const y = choice.length ? choice[Math.floor(this.rnd() * choice.length)] : (lane > (top + floor) / 2 ? top + 8 : floor - 10);
+    const beside = choice.length ? choice[Math.floor(this.rnd() * choice.length)] : (lane > (top + floor) / 2 ? top + 8 : floor - 10);
+    const y = def.hangs ? Math.max(top + 1, lane - clear) : beside;
 
     const obstacle = def.build({
       H: this.H, W: VIEW_W, ceiling: top,

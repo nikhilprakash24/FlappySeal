@@ -3,7 +3,7 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**Version 2.0.0-beta.3.** What changed is in [CHANGELOG.md](CHANGELOG.md).
+**Version 2.0.0-beta.4.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 **[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
@@ -41,6 +41,7 @@ only; there are no accounts, no server and no tracking.
 | [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |
 | [Sound](docs/SOUND.md) | Every sound, and how to change one |
+| [Balance](docs/BALANCE.md) | How difficulty is measured, and how to read runs testers send |
 | [Improvements](docs/IMPROVEMENTS.md) | What was added and what is proposed |
 | [Playtesting](docs/PLAYTESTING.md) | What to send testers |
 | [Releasing](docs/RELEASING.md) | The checks and steps for a new version |
