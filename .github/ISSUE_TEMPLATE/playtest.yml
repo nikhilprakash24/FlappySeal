@@ -15,5 +15,5 @@ body:
     attributes: { label: "Map, animal, difficulty and run number", placeholder: "Sea Cave, Seal, Normal, run 123456" }
   - type: textarea
     id: what
-    attributes: { label: What happened, description: A screenshot helps }
+    attributes: { label: What happened, description: From version 2, paste the run link (THAT FELT UNFAIR, then SEND TO US) }
     validations: { required: true }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0-beta.1 (2026-12-29)
+
+- **Daily cave:** the same tunnel and animal for everyone, new at midnight. Your best run of the day swims beside you as a ghost.
+- **Challenge a friend:** send any run as a link. They race your ghost through the same cave with the same animal.
+- **Watch it:** play any finished run back, at up to four times speed, with hitboxes shown if you like.
+- **Unfair runs can be sent:** after THAT FELT UNFAIR, send the run as a link and we can watch what happened.
+- A run no longer depends on how long you wait before the first tap.
+- Animals you have not unlocked are on loan in the daily cave and in challenges. They earn no XP there.
+
+Run numbers from 1.x lead to slightly different runs in this version.
+
 ## 1.1.0 (2026-12-22)
 
 - **Portals** keep coming for the whole run. In 1.0.0 each map had three.

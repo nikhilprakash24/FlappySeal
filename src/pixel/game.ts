@@ -11,6 +11,7 @@ import {
 import { Dive, diveTrace } from './dive';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
+import type { RunRecord } from './replay';
 import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
 import { brickBox, mouthOf, nextDoor, Treasure, type Door } from './treasure';
 import { TunnelGen } from './tunnel';
@@ -35,6 +36,8 @@ export interface GameEvents {
   onArea?(name: string, through: 'hatch' | 'portal'): void;
   /** Points that did not come from distance or obstacles. */
   onBonus?(what: 'doubloon' | 'brick', points: number): void;
+  /** The ghost's run ended. */
+  onGhostOver?(score: number): void;
 }
 
 /** What the animal's level adds to a run. */
@@ -228,6 +231,12 @@ export class Game {
   private camY = 0;
   private passed = 0;
   private tick = 0;
+  /** Background movement while waiting for the first tap. Never part of the run, so a wait changes nothing. */
+  private drift = 0;
+  /** The recorded run being played back; taps from the player are ignored. */
+  private script: RunRecord | null = null;
+  private nextTap = 0;
+  private ghost: Game | null = null;
   private run = { seed: 0, animal: '', map: '', difficulty: '', taps: [] as [number, number][] };
   private ctx: Ctx;
   private events: GameEvents;
@@ -337,6 +346,10 @@ export class Game {
     this.tun = this.map.tunnel ? makeTunnel(this.map, diff, animal, seed) : null;
     this.gen = new Generator(this.map, diff, mulberry32(seed), this.H, this.art.hit.h, this.phys.climb);
     this.treasure = new Treasure(this.map, mulberry32(seed ^ 0x2f6e2b1), this.W);
+    this.script = null;
+    this.nextTap = 0;
+    this.ghost = null;
+    this.drift = 0;
     this.y = Math.round(this.H * 0.4);
     this.passed = 0;
     this.camY = 0;
@@ -391,10 +404,40 @@ export class Game {
     return this.lives;
   }
 
+  /** Plays a recorded run from its start. */
+  replay(run: RunRecord, perks: RunPerks, animate = true): void {
+    if (!LEVELS.maps[run.map].tunnel) this.resize(run.height, run.map);      // a tunnel is the same at any height
+    this.start(run.animal, run.map, run.difficulty, run.seed, animate, perks);
+    this.script = run;
+  }
+
+  /** Swims a recorded run beside this one, from the first tap. Call after `start`, with the same seed, map and animal. */
+  race(run: RunRecord, perks: RunPerks): void {
+    const none = (): void => { /* the ghost reports only its end */ };
+    const ghost = new Game(document.createElement('canvas'), run.height, {
+      onStart: none, onScore: none, onCoins: none, onLives: none, onGameOver: (score) => this.events.onGhostOver?.(score),
+    });
+    ghost.replay(run, perks, false);
+    this.ghost = ghost;
+  }
+
   tap(dir: 'up' | 'down'): void {
+    if (!this.script) this.press(dir);
+  }
+
+  /** The taps of a recording, on the steps they were made. */
+  private playScript(run: RunRecord): void {
+    while (this.nextTap < run.taps.length && run.taps[this.nextTap][0] <= this.tick) this.press(run.taps[this.nextTap++][1] ? 'up' : 'down');
+    if (this.state === 'playing' && this.tick > run.steps + 1) this.die();        // the recording ended here, so the replay does too
+  }
+
+  private press(dir: 'up' | 'down'): void {
     if (this.paused) return;
     if (this.state === 'ready') {
       this.state = 'playing';
+      // every run starts from the same instant and height, however long the player waited
+      this.t = 0;
+      this.y = this.tun ? this.tun.lane[this.px] - this.art.h / 2 : Math.round(this.H * 0.4);
       this.events.onStart();
     }
     if (this.state !== 'playing' || this.warp > 0) return;
@@ -561,8 +604,8 @@ export class Game {
   }
 
   /** Everything needed to play the last run again exactly: the seed and each tap with the step it landed on. */
-  lastRun(): { seed: number; animal: string; map: string; difficulty: string; taps: [number, number][]; steps: number; score: number; distance: number; endedBy: string } {
-    return { ...this.run, steps: this.tick, score: this.score, distance: Math.round(this.scroll), endedBy: this.lastHit };
+  lastRun(): Omit<RunRecord, 'level'> & { distance: number; endedBy: string } {
+    return { ...this.run, height: this.H, steps: this.tick, score: this.score, distance: Math.round(this.scroll), endedBy: this.lastHit };
   }
 
   /** Snapshot for automated play-testing. */
@@ -607,9 +650,12 @@ export class Game {
     };
   }
 
+  /** Steps per frame while watching a replay. */
+  pace = 1;
+
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
-    this.acc += Math.min(0.1, (now - this.last) / 1000);
+    this.acc += Math.min(0.1, (now - this.last) / 1000) * (this.script ? this.pace : 1);
     this.last = now;
     while (this.acc >= STEP) {
       if (!this.paused) this.step();
@@ -758,6 +804,7 @@ export class Game {
     const frame = this.state === 'dying' ? 1 : Math.floor(this.t * (fast ? 10 : 5)) % 2;
     const px = this.px;
     const py = Math.round(this.y);
+    this.drawGhost(c, frame);
     if (this.mercy <= 0 || Math.floor(this.t * 12) % 2 === 0) this.drawSwimmer(c, frame, px, py);
     if (theme.dark) {
       c.setTransform(1, 0, 0, 1, shake, 0);
@@ -778,11 +825,13 @@ export class Game {
 
   /** Advances exactly one 60 Hz step. */
   step(): void {
+    if (this.script) this.playScript(this.script);
+    if (this.ghost && this.state !== 'ready') this.ghost.step();
     this.t += STEP;
     if (this.tun) { this.stepTunnel(); return; }
     if (this.state === 'playing') this.tick++;
     if (this.state === 'ready') {
-      this.scroll += 0.25;
+      this.drift += 0.25;
       this.y = Math.round(this.H * 0.4) + Math.sin(this.t * 3) * 2;
       return;
     }
@@ -902,7 +951,7 @@ export class Game {
     const theme = this.theme;
     const shake = this.state === 'dying' && this.dying > LEVELS.feel.deathSteps - 12 ? (this.dying % 2 ? 1 : -1) : 0;
     c.setTransform(1, 0, 0, 1, shake, 0);
-    theme.background(c, this.W, this.H, this.scroll, this.t);
+    theme.background(c, this.W, this.H, this.scroll + this.drift, this.t);
     if (!theme.dark) for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, this.map.theme === 'ice');
     for (const o of this.obstacles) o.draw(c, o.x, this.t);
     this.drawPipes(c, false);
@@ -912,12 +961,13 @@ export class Game {
     const frame = this.state === 'dying' ? 1 : Math.floor(this.t * (fast ? 10 : 5)) % 2;
     const px = PLAYER_X;
     const py = Math.round(this.y);
+    this.drawGhost(c, frame);
     if (this.mercy <= 0 || Math.floor(this.t * 12) % 2 === 0) this.drawSwimmer(c, frame, px, py);
 
     if (theme.dark) {
       c.drawImage(this.darkness(), Math.round(px + this.art.w / 2 - this.W), Math.round(py + this.art.h / 2 - this.H));
       for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, false);
-      theme.glow?.(c, this.W, this.H, this.scroll, this.t);
+      theme.glow?.(c, this.W, this.H, this.scroll + this.drift, this.t);
       for (const o of this.obstacles) o.glow?.(c, o.x, this.t);
       this.drawPipes(c, true);
       this.drawPickups(c);
@@ -929,6 +979,17 @@ export class Game {
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarp(c, px + this.art.w / 2, py + this.art.h / 2);
+  }
+
+  /** The recorded animal, see-through, while both are on the main map and it is on screen. */
+  private drawGhost(c: Ctx, frame: number): void {
+    const g = this.ghost;
+    if (!g || this.outside || g.outside || g.state !== 'playing') return;
+    const x = Math.round(this.px + g.scroll - this.scroll);
+    if (x < -g.art.w || x > this.W) return;
+    c.globalAlpha = 0.45;
+    drawAnimal(c, g.art, frame, x, Math.round(g.y), g.tilt);
+    c.globalAlpha = 1;
   }
 
   private drawSwimmer(c: Ctx, frame: number, x: number, y: number): void {

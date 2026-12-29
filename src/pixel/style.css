@@ -79,3 +79,8 @@ svg.px { display: block; shape-rendering: crispEdges; }
 
 .gallery { padding: 16px; display: grid; gap: 16px; justify-items: start; overflow: auto; height: 100%; touch-action: auto; }
 .gallery canvas { image-rendering: pixelated; }
+
+.wide { width: 100%; max-height: 130px; object-fit: cover; image-rendering: pixelated; display: block; }
+.link { width: 100%; font: 10px monospace; padding: 10px; background: #0b1026; color: #fff; border: 3px solid #3a4a8c; -webkit-user-select: text; user-select: text; }
+.hud .replay { gap: 8px; justify-content: center; margin-top: auto; }
+.hud .replay .nes-btn { font-size: 9px; padding: 8px; }

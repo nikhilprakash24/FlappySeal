@@ -12,7 +12,7 @@ Scores and unlocks are saved in your own browser only. Nothing is sent anywhere,
 
 - Did you understand the controls on your first run?
 - Which deaths felt unfair? Send the run number from the game over screen, with the map, animal and difficulty.
-  The THAT FELT UNFAIR button marks the run in your browser only, so we don't see it.
+  From version 2, tap THAT FELT UNFAIR and then SEND TO US: the link lets us watch the run. Nothing is sent until you do.
 - Did scores feel right with doubloons and bricks counting toward them?
 - Did you notice the portals, and did you want to go in?
 - Does the sea lion feel harder than the others on Sea Cave and Coral Reef?
