@@ -14,6 +14,7 @@ import { diveSvg as drawDive } from './dive';
 import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride } from './levels';
 import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
+import { schedule, Sound, SOUNDS } from './sound';
 import { decodeRun, encodeRun, type RunRecord } from './replay';
 
 const UI_SCALE = 5;                    // the screens are laid out for 5 screen pixels per game pixel
@@ -34,6 +35,8 @@ const linkTo = (run: RunRecord): string => `${location.hostname === 'localhost' 
 interface Setup { kind: 'free' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; seed?: number; height?: number; ghost?: RunRecord }
 interface DailyBest { number: number; score: number; code: string }
 
+const SOUND_KEY = 'flappyseal_px_sound';
+const sound = new Sound(read(SOUND_KEY) !== 'off');
 const savedRuns = (): unknown[] => { try { return JSON.parse(read(RUNS_KEY) ?? '[]') as unknown[]; } catch { return []; } };
 
 const state = {
@@ -155,7 +158,11 @@ function boot(): void {
     onCoins: (n) => { state.coins = n; const el = ui.querySelector('[data-coins]'); if (el) el.textContent = String(n); },
     onLives: () => render(),
     onArea: (name) => toast(name + '!'),
-    onBonus: (what, points) => { if (what === 'doubloon') toast(`DOUBLOON! +${points}`); },
+    onBonus: (what, points) => { if (what === 'doubloon') toast(`DOUBLOON! +${points}`);
+      const el = ui.querySelector('[data-score]');
+      if (el) { el.classList.remove('bump'); void (el as HTMLElement).offsetWidth; el.classList.add('bump'); }      // reading the width restarts the animation
+    },
+    onCue: (cue) => sound.play(cue),
     onGhostOver: (n) => { state.ghostScore = n; toast(`GHOST OUT AT ${n}`); },
     onGameOver: (n, coins, grottoes) => {
       if (now.kind === 'replay') {
@@ -177,6 +184,7 @@ function boot(): void {
       state.gained = !mine ? { gained: 0, from: 1, to: 1 } : awardRun(save, now.animal, { score: n, coins, grottoes, difficulty: now.difficulty, portals: state.haul.portals, doubloons: state.haul.doubloons });
       writeSave(save);
       state.fresh = playableIds().filter((id) => unlocked(id) && !before.includes(id));
+      if (state.newBest) sound.play('record'); else if (state.gained.to > state.gained.from) sound.play('level');
       state.screen = 'over';
       state.overAt = performance.now();
       state.flagged = false;
@@ -204,7 +212,7 @@ function boot(): void {
   game.showHitboxes = new URLSearchParams(location.search).has('hitboxes');
 
   if (new URLSearchParams(location.search).has('debug')) {
-    Object.assign(window, { __game: game, __bot: () => botStep(game) });
+    Object.assign(window, { __game: game, __sound: sound, __cues: SOUNDS, __schedule: schedule, __bot: () => botStep(game) });
   }
 
   const applyLayout = (): void => {
@@ -266,13 +274,14 @@ function boot(): void {
     }
     render();
   };
+  const soundButton = (): string => `<button class="nes-btn sound" data-act="sound" aria-pressed="${sound.on}" aria-label="Sound"><svg class="px" viewBox="0 0 11 9" width="22" height="18" aria-hidden="true"><path fill="#212529" d="M0 3h2v3h-2zM2 2h1v5h-1zM3 1h1v7h-1zM4 0h1v9h-1z${sound.on ? 'M6 3h1v3h-1zM8 1h1v1h-1zM9 2h1v5h-1zM8 7h1v1h-1z' : 'M6 2h1v1h-1zM7 3h1v1h-1zM8 4h1v1h-1zM9 5h1v1h-1zM10 6h1v1h-1zM10 2h1v1h-1zM9 3h1v1h-1zM7 5h1v1h-1zM6 6h1v1h-1z'}"/></svg></button>`;
   const linkBox = (): string => state.link ? `<input class="link" readonly aria-label="Link to this run" value="${esc(state.link)}"><p class="small center">COPY THIS LINK</p>` : '';
   const where = (map: string, difficulty: string): string => `${esc(LEVELS.maps[map].name)} &middot; ${esc(LEVELS.difficulties[difficulty].name)}`;
   const heading = (text: string): string => `<div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>${text}</h2></div>`;
   const runCard = (map: string, id: AnimalId, difficulty: string): string => `<div class="nes-container is-dark vbox card center" style="gap:14px"><img class="wide" src="${thumb(map)}" alt=""><p class="small">${where(map, difficulty)}</p>${animalSvg(id, 6)}<p class="small">${esc(animal(id).name)}</p></div>`;
 
   const screens = {
-    menu: (): string => `<div class="screen">
+    menu: (): string => `<div class="screen">${soundButton()}
       <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p><p class="small" style="opacity:.6">V${version}</p></div>
       <div class="vbox center" style="gap:12px;min-height:118px;justify-content:center">${animalSvg(state.animal, 9)}<p class="gold">HI-SCORE ${pad(state.best)}</p><p class="small">${animal(state.animal).name} &middot; LV ${levelFor(save.xp[state.animal] ?? 0).level}</p>${state.bank > 0 ? `<p class="small">COINS ${state.bank}</p>` : ''}${usingOverride() || usingAnimalOverride() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
       <div class="grow"></div>
@@ -369,7 +378,7 @@ function boot(): void {
         ${LEVELS.maps[now.map].grotto ? '<p class="small shadow">DIVE THROUGH <span class="gold">CRACKED FLOOR</span> FOR A BONUS</p>' : ''}
         <p class="small shadow">SWIM INTO <span class="gold">PIPES</span> TO TRAVEL</p>
       </div>`}
-    </div>`,
+    ${game.isPaused() ? soundButton() : ''}</div>`,
 
     over: (): string => {
       if (now.kind === 'replay') {
@@ -419,6 +428,7 @@ function boot(): void {
   }
 
   const act = (name: string, id?: string): void => {
+    sound.play('button');
     if (name === 'play') return play(freeSetup());
     if (name === 'again') return play(now.kind === 'free' ? { ...freeSetup(), animal: now.animal, map: now.map, difficulty: now.difficulty, level: levelNow(now.animal) } : now.kind === 'daily' ? dailySetup() : now);
     if (name === 'play-daily') return play(dailySetup());
@@ -432,6 +442,7 @@ function boot(): void {
     if (name === 'pace') game.pace = game.pace === 1 ? 2 : game.pace === 2 ? 4 : 1;
     if (name === 'boxes') game.showHitboxes = !game.showHitboxes;
     if (name === 'daily') { state.screen = 'daily'; state.copied = ''; state.link = ''; }
+    if (name === 'sound') { sound.on = !sound.on; write(SOUND_KEY, sound.on ? 'on' : 'off'); if (sound.on) sound.wake(); else sound.sleep(); }
     if (name === 'pause') game.setPaused(!game.isPaused());
     if (name === 'unfair' && !state.flagged) {
       state.flagged = true;
@@ -465,7 +476,19 @@ function boot(): void {
     if (target) act(target.dataset.act!, target.dataset.id);
   });
 
+  // touch screens count a tap as permission for sound only when the finger lifts
+  for (const type of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, () => sound.wake(), { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    sound.sleep();
+    if (state.screen === 'play' && state.started && !game.isPaused()) { game.setPaused(true); render(); }      // coming back never costs a life
+  });
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  game.shakes = !calm.matches;
+  calm.addEventListener('change', () => { game.shakes = !calm.matches; });
+
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'm' || e.key === 'M') act('sound');
     if (e.key === 'h' || e.key === 'H') game.showHitboxes = !game.showHitboxes;
     if (state.screen === 'play') {
       if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) { e.preventDefault(); game.tap('up'); }

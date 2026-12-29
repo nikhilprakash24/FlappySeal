@@ -12,6 +12,7 @@ import { Dive, diveTrace } from './dive';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range } from './levels';
 import type { RunRecord } from './replay';
+import type { Cue } from './sound';
 import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
 import { brickBox, mouthOf, nextDoor, Treasure, type Door } from './treasure';
 import { TunnelGen } from './tunnel';
@@ -36,6 +37,8 @@ export interface GameEvents {
   onArea?(name: string, through: 'hatch' | 'portal'): void;
   /** Points that did not come from distance or obstacles. */
   onBonus?(what: 'doubloon' | 'brick', points: number): void;
+  /** Something worth hearing happened. */
+  onCue?(cue: Cue): void;
   /** The ghost's run ended. */
   onGhostOver?(score: number): void;
 }
@@ -49,6 +52,16 @@ interface Outside {
 }
 /** What a run collected besides its score and coins. */
 export interface Haul { doubloons: number; bricks: number; portals: number }
+
+/** Three by five pixels each, one number per row. */
+const DIGITS: Record<string, number[]> = {
+  '+': [0, 2, 7, 2, 0], 0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 7, 1, 7], 4: [5, 5, 7, 1, 1],
+  5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 1, 1, 1], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7],
+};
+function drawDigits(c: Ctx, text: string, x: number, y: number, color: string): void {
+  c.fillStyle = color;
+  [...text].forEach((ch, i) => DIGITS[ch]?.forEach((bits, row) => { for (let b = 0; b < 3; b++) if (bits & (4 >> b)) c.fillRect(x + i * 4 + b, y + row, 1, 1); }));
+}
 
 /** An area takes on the zoom and height of the map it is entered from, so the screen never changes size. */
 export function fitArea(area: MapConfig, view: number, worldHeight: number, playerX: number): MapConfig {
@@ -295,6 +308,12 @@ export class Game {
   private currents: Current[] = [];
   private coins: Coin[] = [];
   private sparkles: { x: number; y: number; life: number }[] = [];
+  /** For show only, and never read by the simulation: points floating up, brick chips, and the jolt of losing a life. */
+  private pops: { x: number; y: number; life: number; text: string }[] = [];
+  private chips: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
+  private jolt = 0;
+  /** Off for players who ask their device for less motion. */
+  shakes = true;
   private mask: HTMLCanvasElement | null = null;
 
   constructor(private canvas: HTMLCanvasElement, height: number, events: GameEvents) {
@@ -376,6 +395,9 @@ export class Game {
     this.currents = [];
     this.coins = [];
     this.sparkles = [];
+    this.pops = [];
+    this.chips = [];
+    this.jolt = 0;
     this.state = 'ready';
     this.paused = false;
     if (animate && !this.raf) {
@@ -450,12 +472,15 @@ export class Game {
     this.dive.start();                                        // recharging: the tap is still a plain push down
     this.upWaiting = false;
     this.vy = this.phys.down;
+    this.events.onCue?.('dive');
   }
 
   private swimUp(): void {
     this.upWaiting = false;
     this.dive.stop();
     this.vy = -this.phys.up;
+    this.events.onCue?.('up');
+    for (const dx of [2, 5]) this.bubbles.push({ x: this.px + dx, y: this.y + this.art.h, life: 10 });
   }
 
   /** Vertical movement for one step: the dive pattern while one plays, otherwise gravity, water drag and currents. */
@@ -481,6 +506,8 @@ export class Game {
   }
 
   private hurt(): void {
+    this.events.onCue?.('hurt');
+    this.jolt = 10;
     this.events.onLives(--this.lives);
     this.mercy = Math.round(((this.map.mercy ?? 1.2) + this.perks.mercySeconds) * 60);
     this.dive.stop();
@@ -488,6 +515,7 @@ export class Game {
   }
 
   private die(): void {
+    this.events.onCue?.('death');
     this.state = 'dying';
     this.dying = LEVELS.feel.deathSteps;
     this.vy = -1.2;
@@ -523,6 +551,8 @@ export class Game {
       this.events.onArea?.(this.map.name, door ? 'portal' : 'hatch');
     }
     this.sparkles = [];
+    this.pops = [];
+    this.chips = [];
     this.bubbles = [];
     this.dive.stop();
     this.upWaiting = false;
@@ -560,6 +590,9 @@ export class Game {
       if (!me.some((m) => overlap(m, box))) continue;
       tr.bump(b, laneAt(b));
       this.haul.bricks++;
+      this.events.onCue?.('brick');
+      this.pops.push({ x: b.x - s, y: b.y - 8, life: 36, text: `+${tr.cfg.brick.points}` });
+      for (const [vx, vy] of [[-0.6, -1], [0.5, -1.2], [-0.3, -0.5], [0.8, -0.6]]) this.chips.push({ x: b.x - s, y: b.y, vx, vy, life: 26 });
       this.reward('brick', tr.cfg.brick.points);
       const below = this.y + this.art.hit.y + this.art.hit.h / 2 > b.y + 4;
       if (!this.dive.active) this.vy = below ? Math.max(this.vy, this.phys.down * tr.cfg.brick.bounce) : Math.min(this.vy, -this.phys.up * tr.cfg.brick.bounce);
@@ -567,6 +600,8 @@ export class Game {
     tr.doubloons = tr.doubloons.filter((d) => {
       if ((d.fly && d.fly.step < 10) || !overlap(grab, { x: d.x - s - 4, y: d.y - 4, w: 9, h: 9 })) return true;
       this.haul.doubloons++;
+      this.events.onCue?.('doubloon');
+      this.pops.push({ x: d.x - s, y: d.y - 8, life: 44, text: `+${tr.cfg.doubloon.points}` });
       this.reward('doubloon', tr.cfg.doubloon.points);
       for (const k of [-4, 0, 4]) this.sparkles.push({ x: d.x - s + k, y: d.y - Math.abs(k), life: 18 });
       return false;
@@ -574,6 +609,7 @@ export class Game {
     const door = this.openDoors.find((d) => !d.used && me.some((m) => overlap(m, { ...mouthOf(d), x: d.x - s })));
     if (!door) return false;
     this.entering = door;
+    this.events.onCue?.('portal');
     this.warp = LEVELS.feel.warpSteps;
     return true;
   }
@@ -705,7 +741,7 @@ export class Game {
       if (--this.warp === Math.floor(LEVELS.feel.warpSteps / 2)) this.crossOver();
       return;
     }
-    if (this.outside && this.scroll >= this.outside.length) { this.warp = LEVELS.feel.warpSteps; return; }
+    if (this.outside && this.scroll >= this.outside.length) { this.events.onCue?.('portal'); this.warp = LEVELS.feel.warpSteps; return; }
 
     const v = this.speed = tun.speedAt(this.scroll) * this.dive.surge;
     const centre = this.scroll + PX + this.art.w / 2;
@@ -738,7 +774,7 @@ export class Game {
       const left = this.scroll + Math.min(...me.map((b) => b.x));
       const right = this.scroll + Math.max(...me.map((b) => b.x + b.w));
       const hatch = rock.wall === 'floor' && tun.hatches.some((h) => right > h.x && left < h.x + h.w);
-      if (hatch && this.dive.smashing) { this.warp = LEVELS.feel.warpSteps; return; }
+      if (hatch && this.dive.smashing) { this.events.onCue?.('hatch'); this.warp = LEVELS.feel.warpSteps; return; }
       // never leave the animal inside rock, whatever the hit costs
       this.y += rock.shift;
       this.dive.stop();
@@ -763,6 +799,7 @@ export class Game {
     this.coins = this.coins.filter((coin) => {
       if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
         this.events.onCoins(++this.coinCount);
+        this.events.onCue?.('coin');
         this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });
         return false;
       }
@@ -790,7 +827,7 @@ export class Game {
     const tun = this.tun!;
     const skin = TUNNEL_SKINS[this.map.theme];
     const cam = Math.round(this.camY);
-    const shake = this.state === 'dying' && this.dying > LEVELS.feel.deathSteps - 12 ? (this.dying % 2 ? 1 : -1) : 0;
+    const shake = this.shake();
     c.setTransform(1, 0, 0, 1, shake, 0);
     theme.background(c, this.W, this.H, this.scroll * 0.6, this.t);
     c.fillStyle = skin.dim;
@@ -817,6 +854,7 @@ export class Game {
       this.drawSigns(c, tun);
       this.drawPickups(c);
     }
+    this.drawShow(c);
     this.drawChecks(c);
     c.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarp(c, px + this.art.w / 2, py - cam + this.art.h / 2);
@@ -828,6 +866,7 @@ export class Game {
     if (this.script) this.playScript(this.script);
     if (this.ghost && this.state !== 'ready') this.ghost.step();
     this.t += STEP;
+    this.moveShow();
     if (this.tun) { this.stepTunnel(); return; }
     if (this.state === 'playing') this.tick++;
     if (this.state === 'ready') {
@@ -892,6 +931,7 @@ export class Game {
     this.coins = this.coins.filter((coin) => {
       if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
         this.events.onCoins(++this.coinCount);
+        this.events.onCue?.('coin');
         this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });
         return false;
       }
@@ -949,7 +989,7 @@ export class Game {
     if (this.tun) { this.renderTunnel(); return; }
     const c = this.ctx;
     const theme = this.theme;
-    const shake = this.state === 'dying' && this.dying > LEVELS.feel.deathSteps - 12 ? (this.dying % 2 ? 1 : -1) : 0;
+    const shake = this.shake();
     c.setTransform(1, 0, 0, 1, shake, 0);
     theme.background(c, this.W, this.H, this.scroll + this.drift, this.t);
     if (!theme.dark) for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, this.map.theme === 'ice');
@@ -972,6 +1012,7 @@ export class Game {
       this.drawPipes(c, true);
       this.drawPickups(c);
     }
+    this.drawShow(c);
     this.drawChecks(c);
     if (this.state === 'dying' && this.dying > LEVELS.feel.deathSteps - 6) {
       c.fillStyle = 'rgba(255,255,255,.75)';
@@ -1042,6 +1083,28 @@ export class Game {
     const x = this.outside.length + this.px + this.art.w - 2;
     const y = this.tun!.lane[x];
     if (y !== undefined && x - s < this.W + 4) drawPipe(c, x - s, y, base(x, 1), 1, TUNNEL_SKINS[this.outside.map.theme], this.t, false, mouthOnly);
+  }
+
+  private moveShow(): void {
+    if (this.jolt > 0) this.jolt--;
+    const v = this.state === 'playing' ? this.speed : 0;
+    this.pops = this.pops.filter((p) => { p.x -= v * 0.5; p.y -= 0.35; return --p.life > 0; });
+    this.chips = this.chips.filter((p) => { p.x += p.vx - v; p.y += p.vy; p.vy += 0.08; return --p.life > 0; });
+  }
+
+  private shake(): number {
+    if (!this.shakes) return 0;
+    const left = this.state === 'dying' ? this.dying - (LEVELS.feel.deathSteps - 12) : this.jolt;
+    return left > 0 ? (left % 2 ? 1 : -1) : 0;
+  }
+
+  private drawShow(c: Ctx): void {
+    for (const p of this.chips) { c.fillStyle = p.life % 2 ? '#c9a27a' : '#8a6a4c'; c.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); }
+    for (const p of this.pops) {
+      if (p.life < 10 && p.life % 2) continue;                              // blinks out
+      drawDigits(c, p.text, Math.round(p.x) + 1, Math.round(p.y) + 1, '#05081a');
+      drawDigits(c, p.text, Math.round(p.x), Math.round(p.y), '#f7d51d');
+    }
   }
 
   private drawPickups(c: Ctx): void {

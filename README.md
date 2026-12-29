@@ -3,7 +3,7 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**Version 2.0.0-beta.1.** What changed is in [CHANGELOG.md](CHANGELOG.md).
+**Version 2.0.0-beta.2.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 **[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
@@ -27,7 +27,7 @@ npm run build        # the site, in dist/
 - A daily cave, ghosts, replays and challenge links. See [the v2 plan](docs/V2_PLAN.md).
 - A tuning board that edits every number and plays the result.
 
-Keys: Up or W swims up, Down or S dives, P pauses, H shows hitboxes. Progress is kept in the browser
+Keys: Up or W swims up, Down or S dives, P pauses, M turns sound off, H shows hitboxes. Progress is kept in the browser
 only; there are no accounts, no server and no tracking.
 
 ## Guides
@@ -39,6 +39,7 @@ only; there are no accounts, no server and no tracking.
 | [Doubloons, bricks, portals](docs/BONUSES.md) | Bonuses and the areas |
 | [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |
+| [Sound](docs/SOUND.md) | Every sound, and how to change one |
 | [Improvements](docs/IMPROVEMENTS.md) | What was added and what is proposed |
 | [Playtesting](docs/PLAYTESTING.md) | What to send testers |
 | [Releasing](docs/RELEASING.md) | The checks and steps for a new version |
@@ -61,7 +62,7 @@ and `SESSION_SUMMARY.md`.
 
 ## Known limits
 
-- No sound.
+- No music.
 - Difficulty and levelling speed were set with a simulated player, not with many real ones.
 - Clearing the browser's data clears progress.
 - `npm run type-check` reports errors in the earlier Phaser code. `src/pixel` has none.

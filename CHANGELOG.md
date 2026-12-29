@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0-beta.2 (2026-12-29)
+
+- **Sound:** swimming, dives, coins, doubloons, bricks, hatches, portals, hits, and records all have one. Coins taken in a row climb in pitch.
+- **Sound switch** on the menu and the pause screen, or the M key. The choice is remembered. There is no music.
+- **Feel:** points float up where you earn them, bricks throw chips, the score jumps on a bonus, and losing a life gives a short shake.
+- **Leaving the game pauses it,** so a call or a message never costs a run.
+- Devices set to reduce motion get no shake and no jumping or blinking text.
+
 ## 2.0.0-beta.1 (2026-12-29)
 
 - **Daily cave:** the same tunnel and animal for everyone, new at midnight. Your best run of the day swims beside you as a ghost.
