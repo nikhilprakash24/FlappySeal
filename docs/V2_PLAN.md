@@ -1,5 +1,8 @@
 # Version 2 plan
 
+> This work was first tried as 2.0.0-beta.1 to beta.4. It ships as **1.2**, because it adds to version 1 and
+> does not replace it. "Version 2" below means that work.
+
 **The idea:** version 1 is a good run on your own. Version 2 gives you a reason to come back tomorrow and
 something to send a friend. It needs no accounts and no server.
 

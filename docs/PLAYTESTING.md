@@ -12,7 +12,7 @@ Scores and unlocks are saved in your own browser only. Nothing is sent anywhere,
 
 - Did you understand the controls on your first run?
 - Which deaths felt unfair? Send the run number from the game over screen, with the map, animal and difficulty.
-  From version 2, tap THAT FELT UNFAIR and then SEND TO US: the link lets us watch the run. Nothing is sent until you do.
+  From version 1.2, tap THAT FELT UNFAIR and then SEND TO US: the link lets us watch the run. Nothing is sent until you do.
 - Did scores feel right with doubloons and bricks counting toward them?
 - Play Swim as well as Arcade (from version 1.2.0). Which do you prefer? Do you find yourself diving?
 - Did you ride a sinking current on purpose?

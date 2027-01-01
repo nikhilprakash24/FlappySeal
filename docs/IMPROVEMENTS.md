@@ -1,6 +1,6 @@
 # Three improvements
 
-The first is built. The second is built for version 2. The third is a proposal.
+The first is built. The second is built for version 1.2. The third is a proposal.
 
 ## 1. Breakthrough dives and grottoes (built)
 

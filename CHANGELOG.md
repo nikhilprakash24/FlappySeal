@@ -1,27 +1,31 @@
 # Changelog
 
-## 2.1.0-beta.1 (not released yet)
+## 1.2.0 (not released yet)
+
+Everything since 1.1.0. Parts of it were first tried on the site as 2.0.0-beta.1 to beta.4.
+
+### Swim and currents
 
 - **Swim mode:** the water carries you, a tap is one long stroke, holding rises, and dives do most of the work. It has its own high score.
 - **Currents on every map.** Diving with a sinking current rides it: faster, and 2 points. Diving through a rising one cuts it.
 - Challenges, ghosts and replays carry the mode they were swum in. The daily cave is always Arcade.
 - **Tuning board:** Swim, current and mode controls.
 
-## 2.0.0-beta.4 (2026-12-29)
+### Balance
 
 - New players start on The Trench, which has three lives. Anyone who already has a score keeps their map.
 - The river otter is now labelled EASY and the sea lion HARD, which is how they play. Only the labels changed.
 - **Fixed:** on Ice Shelf, over a third of the hanging ice keels were placed in the only way through. Large animals sometimes had no way past. They now always hang above it.
 - For developers: `npm run balance` measures difficulty with simulated players, and `npm run runs` reads run links testers send.
 
-## 2.0.0-beta.3 (2026-12-29)
+### Goals and second dives
 
 - **Goals:** three small ones at a time, one of them for an animal and one for a map. PLAY starts the right run, SWAP gives you another. Finishing one pays XP.
 - **Second dives:** every animal has one to earn. Coins taken in a dive and hatches give dive skill, and 30 opens it. Pick either dive on the ANIMALS screen.
 - Before a run you see the goals it can move, and the game says so the moment you reach one.
 - Levels and unlocks from earlier versions carry over.
 
-## 2.0.0-beta.2 (2026-12-29)
+### Sound and feel
 
 - **Sound:** swimming, dives, coins, doubloons, bricks, hatches, portals, hits, and records all have one. Coins taken in a row climb in pitch.
 - **Sound switch** on the menu and the pause screen, or the M key. The choice is remembered. There is no music.
@@ -29,7 +33,7 @@
 - **Leaving the game pauses it,** so a call or a message never costs a run.
 - Devices set to reduce motion get no shake and no jumping or blinking text.
 
-## 2.0.0-beta.1 (2026-12-29)
+### Daily cave, ghosts and challenges
 
 - **Daily cave:** the same tunnel and animal for everyone, new at midnight. Your best run of the day swims beside you as a ghost.
 - **Challenge a friend:** send any run as a link. They race your ghost through the same cave with the same animal.
