@@ -33,6 +33,10 @@
 
 Run numbers from 1.x lead to slightly different runs in this version.
 
+## 1.1.1 (2027-01-01)
+
+- **Fixed:** on Ice Shelf, over a third of the hanging ice keels were placed in the only way through. Large animals sometimes had no way past. They now always hang above it.
+
 ## 1.1.0 (2026-12-22)
 
 - **Portals** keep coming for the whole run. In 1.0.0 each map had three.
