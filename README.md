@@ -3,7 +3,7 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**Version 1.1.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
+**Version 1.1.1.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 **[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
