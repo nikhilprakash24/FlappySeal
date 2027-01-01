@@ -74,7 +74,7 @@ export class TunnelGen<T extends Solid> {
   readonly spawns: TunnelSpawn<T>[] = [];
   readonly coins: { x: number; y: number }[] = [];
   /** Cracked hatches in the floor, and stretches with a current. World x. */
-  readonly hatches: { x: number; w: number }[] = [];
+  readonly hatches: { x: number; w: number; used?: boolean }[] = [];
   /** Pipes to other areas. */
   readonly doors: Door[] = [];
   readonly flows: { x: number; w: number; force: number }[] = [];
@@ -121,7 +121,7 @@ export class TunnelGen<T extends Solid> {
   }
 
   /** 0 at the start of a run, 1 once the run has covered `rampDistance`. */
-  progress(dist: number): number { return clamp(dist / Math.max(1, this.t.rampDistance), 0, 1); }
+  progress(dist: number): number { return clamp(dist / Math.max(1, this.t.rampDistance * (this.o.diff.ramp ?? 1)), 0, 1); }
   speedAt(dist: number): number {
     const s = this.o.map.scroll;
     const v = lerp(s.start, s.max, this.progress(dist)) * this.o.diff.speed;

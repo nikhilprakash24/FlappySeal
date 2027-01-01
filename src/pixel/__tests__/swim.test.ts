@@ -64,6 +64,45 @@ describe('swim mode', () => {
     }
   }, 60000);
 
+  it('takes less than a third of the presses arcade does', () => {
+    const rate = (style: Style): number => ['cave', 'kelp', 'moon'].reduce((sum, m) => { const n = inputs(m, 'seal', style); return sum + (n.up + n.down) / n.steps; }, 0);
+    expect(rate('swim')).toBeLessThan(rate('arcade') / 3);
+  }, 60000);
+
+  it('always moves forward: a steady glide with nothing pressed, faster after a stroke and in a dive', () => {
+    const run = (press: ((g: Game) => void) | null): number[] => {
+      const g = make('cave', 'seal', 3, 'swim');
+      g.tap('up'); g.release();
+      for (let i = 0; i < 90; i++) g.step();                             // any push from the start has worn off
+      press?.(g);
+      const moved: number[] = [];
+      for (let i = 0; i < 20; i++) { const x = g.debugState().distance; g.step(); moved.push(g.debugState().distance - x); }
+      return moved;
+    };
+    const sum = (n: number[]): number => n.reduce((a, b) => a + b, 0);
+    const idle = run(null);
+    expect(Math.min(...idle)).toBeGreaterThan(0.3);
+    expect(sum(run((g) => g.tap('up')))).toBeGreaterThan(sum(idle) * 1.1);
+    expect(sum(run((g) => g.tap('down')))).toBeGreaterThan(sum(idle) * 1.2);
+  });
+
+  it('holding either side keeps going, and letting go soon stops it', () => {
+    for (const dir of ['up', 'down'] as const) {
+      const g = make('moon', 'seal', 3, 'swim');
+      g.tap('up'); g.release();
+      for (let i = 0; i < 30; i++) g.step();
+      const y0 = g.debugState().y;
+      g.tap(dir);
+      for (let i = 0; i < 28; i++) g.step();
+      const y1 = g.debugState().y;
+      expect(Math.abs(y1 - y0), dir).toBeGreaterThan(18);
+      expect(Math.sign(y1 - y0)).toBe(dir === 'up' ? -1 : 1);
+      g.release(dir);
+      for (let i = 0; i < 20; i++) g.step();
+      expect(Math.abs(g.debugState().y - y1), dir).toBeLessThan(8);
+    }
+  });
+
   it('its extra tunnel stretches keep a safe path open', () => {
     for (const map of tunnels) for (const diff of Object.values(LEVELS.difficulties)) for (let seed = 1; seed <= 6; seed++) {
       const gen = makeTunnel(mapFor(LEVELS.maps[map], 'swim'), diff, 'sealion', seed);

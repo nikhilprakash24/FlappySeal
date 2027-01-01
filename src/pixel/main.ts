@@ -13,13 +13,14 @@ import { dailyFor, type Daily } from './daily';
 import { diveSvg as drawDive } from './dive';
 import { applyRun, chosenDive, diveOf, fillGoals, fits, goalNeed, goalText, goalWhere, goalXp, loadExtras, newGoal, possible, progress, secondOpen, skillForRun, skillNeed, writeExtras, type Goal, type RunCounts } from './goals';
 import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
+import { addStars, loadTrail, nextStage, openStage, starBits, starCount, stageCount, stageOf, stagesDone, starsOn, writeTrail } from './journey';
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride, type Style } from './levels';
 import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
 import { schedule, Sound, SOUNDS } from './sound';
 import { decodeRun, encodeRun, type RunRecord } from './replay';
 
 const UI_SCALE = 5;                    // the screens are laid out for 5 screen pixels per game pixel
-const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character', map: 'flappyseal_px_map', difficulty: 'flappyseal_px_difficulty', style: 'flappyseal_px_style', bestSwim: 'flappyseal_px_best_swim', bank: 'flappyseal_px_coins' };
+const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character', map: 'flappyseal_px_map', difficulty: 'flappyseal_px_difficulty', style: 'flappyseal_px_style', bestSwim: 'flappyseal_px_best_swim', bank: 'flappyseal_px_coins', way: 'flappyseal_px_way' };
 
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
@@ -27,13 +28,14 @@ const pad = (n: number): string => String(n).padStart(4, '0');
 /** Names come from the tuning file, which a tester's proposal can replace, so they are never trusted as HTML. */
 const esc = (s: string): string => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const RUNS_KEY = 'flappyseal_px_runs';
-const DAILY_KEY = 'flappyseal_px_daily';
+/** Each mode has its own best. Arcade keeps the key it always had. */
+const DAILY_KEY = { arcade: 'flappyseal_px_daily', swim: 'flappyseal_px_daily_swim' };
 /** Links open the frozen copy of this version, so they keep working after later releases. */
 const SITE = 'https://nikhilprakash24.github.io/FlappySeal/';
 const linkTo = (run: RunRecord): string => `${location.hostname === 'localhost' ? location.href.split('#')[0] : `${SITE}v${version}/`}#run=${encodeRun(run)}`;
 
 /** What a run is for. A free run uses the menu's choices; the others fix everything, so runs can be compared. */
-interface Setup { kind: 'free' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; dive: number; style: Style; seed?: number; height?: number; ghost?: RunRecord }
+interface Setup { kind: 'free' | 'level' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; dive: number; style: Style; stage: number; seed?: number; height?: number; ghost?: RunRecord }
 interface DailyBest { number: number; score: number; code: string }
 
 const SOUND_KEY = 'flappyseal_px_sound';
@@ -49,14 +51,23 @@ function firstMap(): string {
   return map;
 }
 
+/** Swim, unless the player chose Arcade or already has an Arcade score from before there was a choice. */
+function firstStyle(): Style {
+  const saved = read(KEY.style);
+  if (saved === 'swim' || saved === 'arcade') return saved;
+  return Number(read(KEY.best)) ? 'arcade' : 'swim';
+}
+
 const state = {
-  screen: 'menu' as 'menu' | 'maps' | 'animals' | 'goals' | 'daily' | 'sent' | 'play' | 'over',
+  screen: 'menu' as 'menu' | 'levels' | 'endless' | 'maps' | 'animals' | 'goals' | 'daily' | 'sent' | 'play' | 'over',
   animal: (playableIds().includes(read(KEY.animal) ?? '') ? read(KEY.animal) : 'seal') as AnimalId,
   /** The animal whose card is open: it can be one that is still locked. */
   looking: 'seal' as AnimalId,
   map: firstMap(),
   difficulty: difficultyIds().includes(read(KEY.difficulty) ?? '') ? read(KEY.difficulty)! : 'normal',
-  style: (read(KEY.style) === 'swim' ? 'swim' : 'arcade') as Style,
+  style: firstStyle(),
+  /** What PLAY on the animal screen starts. */
+  way: (read(KEY.way) === 'endless' ? 'endless' : 'levels') as 'levels' | 'endless',
   /** High scores are kept apart: the two modes score at different rates. */
   bests: { arcade: Number(read(KEY.best)) || 0, swim: Number(read(KEY.bestSwim)) || 0 },
   get best(): number { return this.bests[this.style]; },
@@ -87,9 +98,14 @@ const state = {
   dive: 0,
   gained: { gained: 0, from: 1, to: 1 },
   fresh: [] as AnimalId[],
+  /** Stars of the level just played, which of them are new, and its coins. */
+  stars: 0,
+  newStars: 0,
+  coinGoal: 0,
 };
 const save = loadSave();
-const unlocked = (id: AnimalId): boolean => isUnlocked(id, state.top, save);
+const trail = loadTrail();
+const unlocked = (id: AnimalId): boolean => isUnlocked(id, state.top, save, stagesDone(trail));
 if (!unlocked(state.animal)) state.animal = 'seal';
 state.looking = state.animal;
 const extras = loadExtras();
@@ -97,14 +113,15 @@ const openAnimals = (): AnimalId[] => playableIds().filter(unlocked);
 if (extras.goals.length < 3) { fillGoals(extras, openAnimals(), save.xp, Math.random); writeExtras(extras); }
 
 const levelNow = (id: AnimalId): number => levelFor(save.xp[id] ?? 0).level;
-const freeSetup = (): Setup => ({ kind: 'free', animal: state.animal, map: state.map, difficulty: state.difficulty, level: levelNow(state.animal), dive: chosenDive(extras, state.animal), style: state.style });
+const freeSetup = (): Setup => ({ kind: 'free', animal: state.animal, map: state.map, difficulty: state.difficulty, level: levelNow(state.animal), dive: chosenDive(extras, state.animal), style: state.style, stage: 0 });
+const levelSetup = (n: number): Setup => ({ ...freeSetup(), kind: 'level', stage: n, map: stageOf(n)!.map, difficulty: 'normal' });
 /** The run on screen now, or the last one. */
 let now: Setup = freeSetup();
 
 const customTuning = (): boolean => usingOverride() || usingAnimalOverride();
 const dailyBest = (d: Daily): { score: number; run: RunRecord | null } => {
   try {
-    const b = JSON.parse(read(DAILY_KEY) ?? 'null') as DailyBest | null;
+    const b = JSON.parse(read(DAILY_KEY[d.style]) ?? 'null') as DailyBest | null;
     if (b?.number === d.number && Number.isFinite(b.score)) { const run = decodeRun(String(b.code)); return { score: b.score, run: typeof run === 'string' ? null : run }; }
   } catch { /* damaged: no best yet */ }
   return { score: 0, run: null };
@@ -188,7 +205,7 @@ function boot(): void {
 
   const game = new Game(canvas, H, {
     onStart: () => { state.started = true; render(); },
-    onScore: (n) => { state.score = n; cheer(); const el = ui.querySelector('[data-score]'); if (el) el.textContent = pad(n); },
+    onScore: (n) => { state.score = n; cheer(); const bar = ui.querySelector<HTMLProgressElement>('[data-way]'); if (bar) bar.value = game.levelState().done; const el = ui.querySelector('[data-score]'); if (el) el.textContent = pad(n); },
     onCoins: (n) => { state.coins = n; cheer(); const el = ui.querySelector('[data-coins]'); if (el) el.textContent = String(n); },
     onLives: () => render(),
     onArea: (name) => { toast(name + '!'); cheer(); },
@@ -210,7 +227,12 @@ function boot(): void {
       state.haul = game.tally();
       state.score = n;
       state.coins = coins;
-      state.newBest = n > state.bests[now.style];
+      const level = game.levelState();
+      state.stars = now.kind === 'level' ? starBits(level) : 0;
+      state.coinGoal = level.coinGoal;
+      state.newStars = now.kind === 'level' ? addStars(trail, now.style, now.stage, state.stars) : 0;
+      if (state.newStars) writeTrail(trail);
+      state.newBest = now.stage === 0 && n > state.bests[now.style];      // a level ends, so its score is no high score
       if (state.newBest) { state.bests[now.style] = n; write(now.style === 'swim' ? KEY.bestSwim : KEY.best, String(n)); }
       if (coins > 0) { state.bank += coins; write(KEY.bank, String(state.bank)); }
       // a borrowed animal that is still locked earns nothing, so daily runs cannot open animals by themselves
@@ -236,9 +258,9 @@ function boot(): void {
       state.copied = '';
       state.link = '';
       if (now.kind === 'daily') {
-        const d = dailyFor(new Date());
+        const d = dailyFor(new Date(), now.style);
         // a run that started before midnight belongs to yesterday's cave
-        if (d.seed === run.seed && (n > dailyBest(d).score || !dailyBest(d).run)) write(DAILY_KEY, JSON.stringify({ number: d.number, score: n, code: encodeRun(state.last) } satisfies DailyBest));
+        if (d.seed === run.seed && (n > dailyBest(d).score || !dailyBest(d).run)) write(DAILY_KEY[now.style], JSON.stringify({ number: d.number, score: n, code: encodeRun(state.last) } satisfies DailyBest));
       }
       write(RUNS_KEY, JSON.stringify([...savedRuns(), { ...run, at: new Date().toISOString(), unfair: false }].slice(-20)));
       render();
@@ -291,13 +313,13 @@ function boot(): void {
     const perks = perksAt(now.level);
     if (now.kind === 'replay') game.replay(now.ghost!, perks);
     else {
-      game.start(now.animal, now.map, now.difficulty, now.seed, true, perks, now.dive, now.style);
+      game.start(now.animal, now.map, now.difficulty, now.seed, true, perks, now.dive, now.style, now.stage);
       if (now.ghost) game.race(now.ghost, perks);
     }
     applyLayout();
     render();
   };
-  const dailySetup = (): Setup => { const d = dailyFor(new Date()); return { ...d, kind: 'daily', ghost: dailyBest(d).run ?? undefined }; };
+  const dailySetup = (): Setup => { const d = dailyFor(new Date(), state.style); return { ...d, kind: 'daily', stage: 0, ghost: dailyBest(d).run ?? undefined }; };
   const raceSetup = (run: RunRecord): Setup => ({ ...run, kind: 'race', ghost: run });
   const watchSetup = (run: RunRecord): Setup => ({ ...run, kind: 'replay', ghost: run });
   /** Where watching a replay goes back to. */
@@ -320,39 +342,69 @@ function boot(): void {
   const soundButton = (): string => `<button class="nes-btn sound" data-act="sound" aria-pressed="${sound.on}" aria-label="Sound"><svg class="px" viewBox="0 0 11 9" width="22" height="18" aria-hidden="true"><path fill="#212529" d="M0 3h2v3h-2zM2 2h1v5h-1zM3 1h1v7h-1zM4 0h1v9h-1z${sound.on ? 'M6 3h1v3h-1zM8 1h1v1h-1zM9 2h1v5h-1zM8 7h1v1h-1z' : 'M6 2h1v1h-1zM7 3h1v1h-1zM8 4h1v1h-1zM9 5h1v1h-1zM10 6h1v1h-1zM10 2h1v1h-1zM9 3h1v1h-1zM7 5h1v1h-1zM6 6h1v1h-1z'}"/></svg></button>`;
   /** Before a run: the goals it can move, or how the map works for a new player. */
   const tips = (): string => {
-    const mine = now.kind !== 'replay' && state.top >= 5 && unlocked(now.animal) ? extras.goals.filter((g) => fits(g, now.animal, now.map)) : [];
+    const mine = now.kind !== 'replay' && (state.top >= 5 || stagesDone(trail) > 1) && unlocked(now.animal) ? extras.goals.filter((g) => fits(g, now.animal, now.map) && !(now.stage && g.kind === 'portals')) : [];
     if (mine.length) return `<p class="small shadow">${mine.map((g) => `${goalText(g)} <span class="gold">${g.have}/${goalNeed(g)}</span>`).join('<br>')}</p>`;
-    return `${LEVELS.maps[now.map].grotto ? '<p class="small shadow">DIVE THROUGH <span class="gold">CRACKED FLOOR</span> FOR A BONUS</p>' : ''}<p class="small shadow">DIVE WITH <span class="gold">SINKING CURRENTS</span> TO RIDE THEM</p><p class="small shadow">SWIM INTO <span class="gold">PIPES</span> TO TRAVEL</p>`;
+    return `${LEVELS.maps[now.map].grotto ? '<p class="small shadow">DIVE THROUGH <span class="gold">CRACKED FLOOR</span> FOR A BONUS</p>' : ''}<p class="small shadow">DIVE WITH <span class="gold">SINKING CURRENTS</span> TO RIDE THEM</p>${now.stage ? '' : '<p class="small shadow">SWIM INTO <span class="gold">PIPES</span> TO TRAVEL</p>'}`;
   };
   const linkBox = (): string => state.link ? `<input class="link" readonly aria-label="Link to this run" value="${esc(state.link)}"><p class="small center">COPY THIS LINK</p>` : '';
-  const where = (map: string, difficulty: string): string => `${esc(LEVELS.maps[map].name)} &middot; ${esc(LEVELS.difficulties[difficulty].name)}`;
+  const where = (map: string, difficulty: string, stage = 0): string => stage ? `LEVEL ${stage} &middot; ${esc(stageOf(stage)!.name)}` : `${esc(LEVELS.maps[map].name)} &middot; ${esc(LEVELS.difficulties[difficulty].name)}`;
+  const starRow = (bits: number, size = 20): string => [1, 2, 4].map((b) => `<span style="font-size:${size}px;color:${bits & b ? '#f7d51d' : '#3a4a8c'}">&#9733;</span>`).join('');
+  const starWords = (): string => [['FINISH', 1], ['LOSE NO LIFE', 2], [`${state.coins}/${state.coinGoal} COINS`, 4]].map(([text, b]) => `<div class="hbox" style="justify-content:space-between"><span class="small ${state.stars & Number(b) ? 'gold' : ''}">${text}</span>${state.stars & Number(b) ? '<span class="gold" style="font-size:18px">&#9733;</span>' : '<span style="font-size:18px;color:#3a4a8c">&#9733;</span>'}</div>`).join('');
+  const modes = (): string => `<div class="trio" style="grid-template-columns:1fr 1fr">${(['swim', 'arcade'] as Style[]).map((s) => `<button class="nes-btn ${state.style === s ? 'is-success' : ''}" data-act="style" data-id="${s}" aria-pressed="${state.style === s}">${s.toUpperCase()}</button>`).join('')}</div>
+        <p class="small center">${state.style === 'swim' ? 'HOLD LEFT TO RISE, RIGHT TO SINK' : 'QUICK TAPS AGAINST GRAVITY'}</p>`;
+  const starTotal = (): number => trail.stars[state.style].reduce((n, bits) => n + starCount(bits), 0);
   const heading = (text: string): string => `<div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>${text}</h2></div>`;
-  const runCard = (map: string, id: AnimalId, difficulty: string, style: Style): string => `<div class="nes-container is-dark vbox card center" style="gap:14px"><img class="wide" src="${thumb(map)}" alt=""><p class="small center">${where(map, difficulty)} &middot; ${style.toUpperCase()}</p>${animalSvg(id, 6)}<p class="small">${esc(animal(id).name)}</p></div>`;
+  const runCard = (map: string, id: AnimalId, difficulty: string, style: Style, stage = 0): string => `<div class="nes-container is-dark vbox card center" style="gap:14px"><img class="wide" src="${thumb(map)}" alt=""><p class="small center">${where(map, difficulty, stage)} &middot; ${style.toUpperCase()}</p>${animalSvg(id, 6)}<p class="small">${esc(animal(id).name)}</p></div>`;
 
   const screens = {
-    menu: (): string => `<div class="screen">${soundButton()}
+    menu: (): string => { const n = nextStage(trail, state.style); return `<div class="screen">${soundButton()}
       <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p><p class="small" style="opacity:.6">V${version}</p></div>
       <div class="vbox center" style="gap:8px;min-height:104px;justify-content:center">${animalSvg(state.animal, 7)}<p class="gold">HI-SCORE ${pad(state.best)}</p><p class="small">${animal(state.animal).name} &middot; LV ${levelFor(save.xp[state.animal] ?? 0).level}</p>${state.bank > 0 ? `<p class="small">COINS ${state.bank}</p>` : ''}${usingOverride() || usingAnimalOverride() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
       <div class="grow"></div>
       <div class="stack">
+        ${modes()}
+        <button class="nes-btn is-primary lg" data-act="next-level">PLAY LEVEL ${n}</button>
+        <p class="small center">${esc(stageOf(n)!.name)} &middot; ${esc(LEVELS.maps[stageOf(n)!.map].name)}</p>
+        <div class="pair"><button class="nes-btn" data-act="levels">LEVELS</button><button class="nes-btn" data-act="endless">ENDLESS</button></div>
+        <div class="trio"><button class="nes-btn is-success" data-act="daily">DAILY</button><button class="nes-btn is-warning" data-act="goals">GOALS</button><button class="nes-btn is-warning" data-act="animals">ANIMALS</button></div>
+      </div>
+    </div>`; },
+
+    levels: (): string => {
+      const open = openStage(trail);
+      const worlds = [...new Set(LEVELS.journey.stages.map((s) => s.map))];
+      return `<div class="screen">
+        ${heading('LEVELS')}
+        <div class="stack">${modes()}<p class="gold center">&#9733; ${starTotal()}/${stageCount() * 3}</p></div>
+        ${worlds.map((map) => `<div class="vbox" style="gap:8px;padding:0 4px"><div class="hbox" style="gap:10px"><img src="${thumb(map)}" alt="" style="width:46px;image-rendering:pixelated"><span class="small">${esc(LEVELS.maps[map].name)}</span></div>
+          <div class="trio">${LEVELS.journey.stages.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => s.map === map).map(({ s, n }) => `<button class="tile ${n === nextStage(trail, state.style) ? 'sel' : ''} ${n > open ? 'shut' : ''}" ${n > open ? 'disabled' : `data-act="level" data-id="${n}"`} aria-label="Level ${n}, ${esc(s.name)}${n > open ? ', locked' : ''}"><span style="font-size:16px">${n}</span><span class="small">${esc(s.name)}</span><span>${n > open ? '<span class="small">LOCKED</span>' : starRow(starsOn(trail, state.style, n))}</span></button>`).join('')}</div></div>`).join('')}
+        <p class="small center">FINISH A LEVEL IN EITHER MODE TO OPEN THE NEXT. STARS ARE KEPT FOR EACH MODE.</p>
+      </div>`;
+    },
+
+    endless: (): string => `<div class="screen">
+      ${heading('ENDLESS')}
+      <p class="small" style="padding:0 4px">NO FINISH. HOW FAR CAN YOU GET?</p>
+      <div class="stack">
+        ${modes()}
         <button class="mapbtn" data-act="maps" aria-label="Choose map"><img src="${thumb(state.map)}" alt=""><span><span class="small">MAP</span><br>${esc(LEVELS.maps[state.map].name)}</span><span class="gold">&gt;</span></button>
-        <div class="trio" style="grid-template-columns:1fr 1fr">${(['arcade', 'swim'] as Style[]).map((s) => `<button class="nes-btn ${state.style === s ? 'is-success' : ''}" data-act="style" data-id="${s}" aria-pressed="${state.style === s}">${s.toUpperCase()}</button>`).join('')}</div>
-        <p class="small center">${state.style === 'swim' ? 'FLOAT, HOLD TO RISE, DIVE OFTEN' : 'QUICK TAPS AGAINST GRAVITY'}</p>
         <div class="vbox" style="gap:6px">
           <p class="small">DIFFICULTY</p>
           <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${esc(d)}">${esc(LEVELS.difficulties[d].name)}</button>`).join('')}</div>
         </div>
-        <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
-        <div class="trio"><button class="nes-btn is-success" data-act="daily">DAILY</button><button class="nes-btn is-warning" data-act="goals">GOALS</button><button class="nes-btn is-warning" data-act="animals">ANIMALS</button></div>
+        <p class="gold center">HI-SCORE ${pad(state.best)}</p>
       </div>
+      <div class="grow"></div>
+      <div class="stack"><button class="nes-btn is-primary lg" data-act="play">PLAY</button></div>
     </div>`,
 
     daily: (): string => {
-      const d = dailyFor(new Date());
+      const d = dailyFor(new Date(), state.style);
       const best = dailyBest(d);
       return `<div class="screen">
         ${heading(`DAILY CAVE<br>${new Date().toLocaleDateString('en', { month: 'long', day: 'numeric' }).toUpperCase()}`)}
         <p class="small" style="padding:0 4px">THE SAME CAVE AND ANIMAL FOR EVERYONE. A NEW ONE OPENS AT MIDNIGHT.</p>
+        ${modes()}
         ${runCard(d.map, d.animal, d.difficulty, d.style)}
         <p class="gold center">${best.score ? `YOUR BEST TODAY ${pad(best.score)}` : 'NOT PLAYED YET'}</p>
         ${best.run ? '<p class="small center">YOUR BEST RUN SWIMS BESIDE YOU</p>' : ''}
@@ -369,7 +421,7 @@ function boot(): void {
       }
       return `<div class="screen">
         ${heading('RACE<br>THIS RUN')}
-        ${runCard(run.map, run.animal, run.difficulty, run.style)}
+        ${runCard(run.map, run.animal, run.difficulty, run.style, run.stage)}
         <div class="vbox center" style="gap:8px"><p class="small">SCORE TO BEAT</p><div class="score" style="font-size:44px">${pad(run.score)}</div></div>
         <div class="grow"></div>
         <div class="stack"><button class="nes-btn is-primary lg" data-act="race-sent">RACE THE GHOST</button><button class="nes-btn" data-act="watch-sent">WATCH IT FIRST</button></div>
@@ -379,7 +431,7 @@ function boot(): void {
     maps: (): string => {
       const grid = (ids: string[]): string => `<div class="grid2">${ids.map((id) => { const m = LEVELS.maps[id]; return `<button class="tile ${id === state.map ? 'sel' : ''}" data-act="map" data-id="${id}"><img src="${thumb(id)}" alt=""><span class="name">${m.name}</span><span class="small">${'&#9829;'.repeat(m.lives)}${m.grotto ? ' <span class="gold">+ GROTTO</span>' : ''}</span></button>`; }).join('')}</div>`;
       return `<div class="screen">
-        <div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>CHOOSE MAP</h2></div>
+        <div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="endless" style="padding:8px 10px">&lt;</button><h2>CHOOSE MAP</h2></div>
         <p class="small">TUNNELS</p>${grid(mapIds().filter((id) => LEVELS.maps[id].tunnel))}
         <p class="small">CLASSIC OPEN WATER</p>${grid(mapIds().filter((id) => !LEVELS.maps[id].tunnel))}
       </div>`;
@@ -400,7 +452,7 @@ function boot(): void {
       const id = state.looking;
       const a = animal(id);
       const open = unlocked(id);
-      const goal = unlockGoal(id, state.top, save);
+      const goal = unlockGoal(id, state.top, save, stagesDone(trail));
       const stats = a.stats ?? { weight: 100, power: 100, agility: 100 };
       return `<div class="screen">
       <div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>CHOOSE<br>YOUR ANIMAL</h2></div>
@@ -418,27 +470,28 @@ function boot(): void {
         </div>
       </div>
       <div class="grow"></div>
-      <div class="stack"><button class="nes-btn ${open ? 'is-primary' : 'is-disabled'} lg" ${open ? 'data-act="play"' : 'disabled'}>${open ? 'PLAY' : 'LOCKED'}</button></div>
+      <div class="stack"><button class="nes-btn ${open ? 'is-primary' : 'is-disabled'} lg" ${open ? `data-act="${state.way === 'levels' ? 'next-level' : 'play'}"` : 'disabled'}>${open ? 'PLAY' : 'LOCKED'}</button></div>
     </div>`;
     },
 
     play: (): string => `<div class="hud">
       <div class="hbox" style="justify-content:space-between;align-items:flex-start">
         <button class="nes-btn" aria-label="Pause" data-act="pause">${game.isPaused() ? '&gt;' : 'II'}</button>
-        <p class="small shadow">${now.kind === 'replay' ? 'REPLAY' : now.ghost ? `GHOST ${pad(now.ghost.score)}` : `HI ${pad(state.bests[now.style])}`}</p>
+        <p class="small shadow">${now.kind === 'replay' ? 'REPLAY' : now.ghost ? `GHOST ${pad(now.ghost.score)}` : now.stage ? `LEVEL ${now.stage}` : `HI ${pad(state.bests[now.style])}`}</p>
       </div>
       <div class="vbox center" style="margin-top:-14px;gap:4px"><div class="score" data-score>${pad(state.score)}</div>
         <div class="hbox shadow" style="gap:10px;font-size:10px">
-          ${LEVELS.maps[now.map].lives > 1 ? `<span style="color:#ff6b6b">${'&#9829;'.repeat(game.livesLeft())}<span style="opacity:.3">${'&#9829;'.repeat(Math.max(0, LEVELS.maps[now.map].lives - game.livesLeft()))}</span></span>` : ''}
-          <span class="gold">&#9679; <span data-coins>${state.coins}</span></span>
+          ${game.livesAtStart > 1 ? `<span style="color:#ff6b6b">${'&#9829;'.repeat(game.livesLeft())}<span style="opacity:.3">${'&#9829;'.repeat(Math.max(0, game.livesAtStart - game.livesLeft()))}</span></span>` : ''}
+          <span class="gold">&#9679; <span data-coins>${state.coins}</span>${now.stage ? `/${game.levelState().coinGoal}` : ''}</span>
         </div>
+        ${now.stage ? `<progress class="way" data-way value="${game.levelState().done}" max="1" aria-label="Way to the finish"></progress>` : ''}
       </div>
       <p class="gold shadow center" style="margin-top:14px" data-toast></p>
       ${game.isPaused() ? `<div class="vbox center hint"><p class="shadow">PAUSED</p></div>` : ''}
       ${now.kind === 'replay' ? `<div class="hbox replay"><button class="nes-btn" data-act="pace">${game.pace}X</button><button class="nes-btn" data-act="boxes">${game.showHitboxes ? 'HIDE' : 'SHOW'} HITBOXES</button><button class="nes-btn" data-act="leave">EXIT</button></div>` : ''}
       ${state.started || game.isPaused() ? '' : `<div class="vbox center hint" style="gap:14px">
-        <p class="shadow blink">TAP TO START</p>
-        <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">&lt; LEFT SIDE<br>${now.style === 'swim' ? 'HOLD TO RISE' : 'SWIM UP'}</p><p class="small shadow" style="text-align:right">RIGHT SIDE &gt;<br>${diveOf(now.animal, now.dive).name}</p></div>
+        ${now.stage ? `<p class="shadow gold">${esc(stageOf(now.stage)!.name)}</p>` : ''}<p class="shadow blink">TAP TO START</p>
+        <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">&lt; LEFT SIDE<br>${now.style === 'swim' ? 'HOLD TO RISE' : 'SWIM UP'}</p><p class="small shadow" style="text-align:right">RIGHT SIDE &gt;<br>${diveOf(now.animal, now.dive).name}${now.style === 'swim' ? '<br>HOLD TO SINK' : ''}</p></div>
         ${tips()}
       </div>`}
     ${game.isPaused() ? soundButton() : ''}</div>`,
@@ -450,17 +503,20 @@ function boot(): void {
           <div class="stack"><button class="nes-btn is-primary lg" data-act="again">WATCH AGAIN</button><button class="nes-btn" data-act="leave">BACK</button></div></div>`;
       }
       const next = playableIds().find((id) => !unlocked(id));
-      const goal = next ? unlockGoal(next, state.top, save) : null;
+      const goal = next ? unlockGoal(next, state.top, save, stagesDone(trail)) : null;
       const g = state.gained;
+      const level = now.kind === 'level' ? game.levelState() : null;
+      const won = now.stage > 0 && game.levelState().won;
       return `<div class="screen">
-      <div class="vbox center" style="gap:8px"><h1 style="font-size:24px;text-shadow:4px 4px 0 #e76e55">GAME OVER</h1><p class="small">${esc(LEVELS.maps[now.map].name)} · ${esc(LEVELS.difficulties[now.difficulty].name)} · ${now.style.toUpperCase()} · RUN ${state.seed}</p></div>
+      <div class="vbox center" style="gap:8px"><h1 style="font-size:24px;text-shadow:4px 4px 0 ${won ? '#209cee' : '#e76e55'}">${won ? 'LEVEL CLEAR!' : 'GAME OVER'}</h1>${now.kind === 'level' ? `<div class="${state.newStars ? 'bump' : ''}">${starRow(state.stars, 44)}</div>` : ''}<p class="small">${where(now.map, now.difficulty, now.stage)} · ${now.style.toUpperCase()}${now.stage ? '' : ` · RUN ${state.seed}`}</p></div>
       <div class="nes-container is-dark is-rounded vbox center" style="gap:8px;padding:12px">
         <p class="small">SCORE</p><div class="score">${pad(state.score)}</div>
-        <p>HI-SCORE ${pad(state.bests[now.style])}</p>
-        <p class="small ${state.newBest ? 'gold' : ''}">${state.newBest ? 'NEW RECORD!' : `${state.bests[now.style] - state.score + 1} MORE TO BEAT IT`}</p>
+        ${level ? (won ? '' : `<p class="small">${Math.floor(level.done * 100)}% OF THE WAY</p><progress class="way" value="${level.done}" max="1"></progress>`) : `<p>HI-SCORE ${pad(state.bests[now.style])}</p>
+        <p class="small ${state.newBest ? 'gold' : ''}">${state.newBest ? 'NEW RECORD!' : `${state.bests[now.style] - state.score + 1} MORE TO BEAT IT`}</p>`}
         ${now.ghost ? `<p class="gold">${state.score > now.ghost.score ? `YOU BEAT THE GHOST BY ${state.score - now.ghost.score}!` : state.score === now.ghost.score ? 'LEVEL WITH THE GHOST' : `THE GHOST WON BY ${now.ghost.score - state.score}`}</p>` : ''}
         ${state.coins > 0 || state.grottoes > 0 || state.haul.doubloons + state.haul.bricks + state.haul.portals + state.haul.rides > 0 ? `<p class="small gold">${[state.coins > 0 ? `+${state.coins} COINS` : '', ...([[state.haul.doubloons, 'DOUBLOON', 'S'], [state.haul.bricks, 'BRICK', 'S'], [state.haul.portals, 'PORTAL', 'S'], [state.haul.rides, 'RIDE', 'S'], [state.grottoes, 'GROTTO', 'ES']] as [number, string, string][]).map(([n, one, more]) => (n > 0 ? `${n} ${one}${n > 1 ? more : ''}` : ''))].filter(Boolean).join(' &middot; ')}</p>` : ''}
       </div>
+      ${level ? `<div class="nes-container is-dark vbox card" style="gap:8px">${starWords()}</div>` : ''}
       <div class="nes-container is-dark vbox card" style="gap:8px">
         <div class="hbox" style="justify-content:space-between"><span class="small">${animal(now.animal).name}</span><span class="small gold">${unlocked(now.animal) ? `+${g.gained} XP` : 'ON LOAN'}</span></div>
         ${unlocked(now.animal) ? levelBar(now.animal) : '<p class="small">UNLOCK THIS ANIMAL TO EARN XP WITH IT</p>'}
@@ -478,11 +534,11 @@ function boot(): void {
         </div></div>` : ''}
       <div class="grow"></div>
       <div class="stack">
-        <button class="nes-btn is-primary lg" data-act="again">PLAY AGAIN</button>
+        ${won && level && now.stage < stageCount() ? `<button class="nes-btn is-primary lg" data-act="level" data-id="${now.stage + 1}">NEXT LEVEL</button><button class="nes-btn" data-act="again">PLAY AGAIN</button>` : '<button class="nes-btn is-primary lg" data-act="again">PLAY AGAIN</button>'}
         <div class="pair"><button class="nes-btn" data-act="watch-last">WATCH IT</button><button class="nes-btn is-success" data-act="send-last">${state.copied || (state.flagged ? 'SEND TO US' : 'CHALLENGE')}</button></div>
         ${linkBox()}
         <button class="nes-btn ${state.flagged ? 'is-disabled' : 'is-error'}" data-act="unfair">${state.flagged ? 'MARKED. NOW SEND IT' : 'THAT FELT UNFAIR'}</button>
-        <div class="pair"><button class="nes-btn" data-act="animals">ANIMALS</button><button class="nes-btn" data-act="menu">MENU</button></div>
+        <div class="pair"><button class="nes-btn" data-act="${level ? 'levels' : 'animals'}">${level ? 'LEVELS' : 'ANIMALS'}</button><button class="nes-btn" data-act="menu">MENU</button></div>
       </div>
     </div>`;
     },
@@ -492,14 +548,22 @@ function boot(): void {
     ui.innerHTML = screens[state.screen]();
   }
 
+  const setWay = (way: 'levels' | 'endless'): void => { state.way = way; write(KEY.way, way); };
   const act = (name: string, id?: string): void => {
     sound.play('button');
-    if (name === 'play') return play(freeSetup());
+    if (name === 'play') { setWay('endless'); return play(freeSetup()); }
+    if (name === 'next-level' || name === 'level') {
+      const n = name === 'level' ? Number(id) : nextStage(trail, state.style);
+      if (!stageOf(n) || n > openStage(trail)) return;
+      setWay('levels');
+      return play(levelSetup(n));
+    }
+    if (name === 'again' && now.kind === 'level') return play({ ...levelSetup(now.stage), animal: now.animal, style: now.style, level: levelNow(now.animal), dive: chosenDive(extras, now.animal) });
     if (name === 'again') return play(now.kind === 'free' ? { ...freeSetup(), animal: now.animal, map: now.map, difficulty: now.difficulty, style: now.style, level: levelNow(now.animal), dive: chosenDive(extras, now.animal) } : now.kind === 'daily' ? dailySetup() : now);
     if (name === 'play-daily') return play(dailySetup());
     const sent = state.sent && typeof state.sent !== 'string' ? state.sent : null;
     if (name === 'race-sent' && sent) return play(raceSetup(sent));
-    const run = name.endsWith('-daily') ? dailyBest(dailyFor(new Date())).run : name.endsWith('-sent') ? sent : state.last;
+    const run = name.endsWith('-daily') ? dailyBest(dailyFor(new Date(), state.style)).run : name.endsWith('-sent') ? sent : state.last;
     if (name.startsWith('watch-') && run) { after = state.screen; finished = now; return play(watchSetup(run)); }
     if (name === 'send-daily' && run) return void send(`I swam ${run.score} in today's FlappySeal cave. Beat my ghost:`, run);
     if (name === 'send-last' && run) return void send(state.flagged ? `This FlappySeal run felt unfair (${run.score}):` : `I swam ${run.score} in FlappySeal. Beat my ghost:`, run);
@@ -529,33 +593,40 @@ function boot(): void {
       const runs = savedRuns() as { unfair: boolean }[];
       if (runs.length) { runs[runs.length - 1].unfair = true; write(RUNS_KEY, JSON.stringify(runs)); }
     }
-    if (name === 'menu' || name === 'animals' || name === 'maps' || name === 'goals') {
+    if (name === 'menu' || name === 'animals' || name === 'maps' || name === 'goals' || name === 'levels' || name === 'endless') {
       game.stop(); state.screen = name; state.looking = state.animal; state.dive = chosenDive(extras, state.animal);
       if (location.hash.startsWith('#run=')) history.replaceState(null, '', location.pathname + location.search);
       measure(); game.resize(H, state.map); applyLayout();
     }
-    if (name === 'map' && id) { state.map = id; write(KEY.map, id); state.screen = 'menu'; measure(); game.resize(H, id); applyLayout(); }
-    if (name === 'style' && id) { state.style = id === 'swim' ? 'swim' : 'arcade'; write(KEY.style, state.style); }
+    if (name === 'map' && id) { state.map = id; write(KEY.map, id); state.screen = 'endless'; measure(); game.resize(H, id); applyLayout(); }
+    if (name === 'style' && id) { state.style = id === 'swim' ? 'swim' : 'arcade'; write(KEY.style, state.style); state.copied = ''; state.link = ''; }
     if (name === 'difficulty' && id) { state.difficulty = id; write(KEY.difficulty, id); }
     if (name === 'look' && id) { state.looking = id; state.dive = chosenDive(extras, id); if (unlocked(id)) { state.animal = id; write(KEY.animal, id); } }
     render();
   };
 
-  // during a run taps count anywhere on the screen, not only on the picture: left half swims up, right half dives
+  // during a run presses count anywhere on the screen, not only on the picture: left half swims up, right half dives.
+  // In Swim a press lasts as long as the finger that made it stays down.
+  const fingers = new Map<number, 'up' | 'down'>();
   window.addEventListener('pointerdown', (e) => {
     if (state.screen !== 'play') return;           // the other screens scroll, so they wait for a full click
     e.preventDefault();
     const target = (e.target as HTMLElement).closest?.('[data-act]') as HTMLElement | null;
     if (target) { act(target.dataset.act!, target.dataset.id); return; }
-    game.tap(e.clientX < window.innerWidth / 2 ? 'up' : 'down');
+    const dir = e.clientX < window.innerWidth / 2 ? 'up' : 'down';
+    fingers.set(e.pointerId, dir);
+    game.tap(dir);
   });
-
-  // Swim mode: rising lasts as long as the finger that started it stays down
-  let rising: number | null = null;
-  window.addEventListener('pointerdown', (e) => { if (state.screen === 'play' && e.clientX < window.innerWidth / 2) rising = e.pointerId; });
-  for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => { if (e.pointerId === rising) { rising = null; game.release(); } });
-  window.addEventListener('blur', () => game.release());
-  window.addEventListener('keyup', (e) => { if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) game.release(); });
+  for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => {
+    const dir = fingers.get(e.pointerId);
+    fingers.delete(e.pointerId);
+    if (dir && ![...fingers.values()].includes(dir)) game.release(dir);
+  });
+  window.addEventListener('blur', () => { fingers.clear(); game.release(); });
+  window.addEventListener('keyup', (e) => {
+    if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) game.release('up');
+    if (['ArrowDown', 's', 'S'].includes(e.key)) game.release('down');
+  });
 
   stage.addEventListener('click', (e) => {
     if (state.screen === 'play') return;
@@ -578,13 +649,13 @@ function boot(): void {
     if (e.key === 'm' || e.key === 'M') act('sound');
     if (e.key === 'h' || e.key === 'H') game.showHitboxes = !game.showHitboxes;
     if (state.screen === 'play') {
-      if (e.repeat && state.style === 'swim') { e.preventDefault(); return; }
+      if (e.repeat && now.style === 'swim') { e.preventDefault(); return; }
       if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) { e.preventDefault(); game.tap('up'); }
       if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); game.tap('down'); }
       if (['p', 'P', 'Escape'].includes(e.key)) act('pause');
     } else if ((e.key === 'Enter' || e.key === ' ') && !(e.target as HTMLElement).closest('button')) {
       e.preventDefault();
-      if (state.screen === 'over') act('again'); else if (state.screen === 'menu') act('play');
+      if (state.screen === 'over') act('again'); else if (state.screen === 'menu') act('next-level'); else if (state.screen === 'endless') act('play');
     }
   });
 

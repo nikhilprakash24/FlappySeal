@@ -62,6 +62,8 @@ Each difficulty is a set of multipliers applied on top of the map's own numbers.
 | `spacing` | Distance between obstacles | Easier |
 | `hazards` | Weight of every piece marked `"hazard": true` | Harder |
 | `currents` | Chance of a current | Harder |
+| `lives` | Lives added to the map's own | Easier |
+| `ramp` | Distance to full speed and the tightest corridor | Easier |
 
 To add a difficulty, add another entry under `difficulties`. It appears on the menu automatically.
 The entry named `normal` is the fallback and must exist.

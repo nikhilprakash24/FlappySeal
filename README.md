@@ -3,7 +3,7 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**Version 1.2.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
+**Version 1.3.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 **[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
@@ -20,7 +20,9 @@ npm run build        # the site, in dist/
 
 ## What is in it
 
-- Two ways to play, Arcade and Swim, on 13 maps: 8 tunnels and 5 open-water maps. Three difficulties.
+- Two ways to play: Swim, where you glide and hold to rise or sink, and Arcade, with quick taps.
+- 24 levels that get steadily harder, each with three stars.
+- 13 endless maps: 8 tunnels and 5 open-water maps. Three difficulties.
 - 8 playable animals, each with its own dive and hitboxes, and 8 more planned.
 - Levelling: runs earn XP for the animal that swam them, and levels open more animals.
 - Hatches a dive breaks open, portals to seven areas, doubloons, and bricks to bump.
@@ -29,7 +31,7 @@ npm run build        # the site, in dist/
 - A daily cave, ghosts, replays and challenge links. See [the plan](docs/V2_PLAN.md).
 - A tuning board that edits every number and plays the result.
 
-Keys: Up or W swims up (hold it in Swim), Down or S dives, P pauses, M turns sound off, H shows hitboxes. Progress is kept in the browser
+Keys: Up or W swims up, Down or S dives (hold either in Swim), P pauses, M turns sound off, H shows hitboxes. Progress is kept in the browser
 only; there are no accounts, no server and no tracking.
 
 ## Guides
@@ -39,6 +41,7 @@ only; there are no accounts, no server and no tracking.
 | [Maps and tuning](docs/PIXEL_LEVEL_TUNING.md) | Every number in `levels.json` |
 | [Animals, dives, hitboxes](docs/ANIMALS_AND_DIVES.md) | Adding an animal |
 | [Doubloons, bricks, portals](docs/BONUSES.md) | Bonuses and the areas |
+| [Levels](docs/LEVELS.md) | The 24 levels, and how their difficulty is set |
 | [Swim mode and currents](docs/SWIM_AND_CURRENTS.md) | The second way to play, and riding currents |
 | [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |

@@ -93,3 +93,9 @@ svg.px { display: block; shape-rendering: crispEdges; }
 @media (prefers-reduced-motion: reduce) { .bump, .blink { animation: none; } }
 
 .dives .nes-btn { font-size: 9px; padding: 8px 4px; }
+
+.tile.shut { opacity: .45; cursor: default; }
+.way { -webkit-appearance: none; appearance: none; width: 180px; height: 8px; border: 2px solid #05081a; background: #0b1026; }
+.way::-webkit-progress-bar { background: #0b1026; }
+.way::-webkit-progress-value { background: #7df9ff; }
+.way::-moz-progress-bar { background: #7df9ff; }

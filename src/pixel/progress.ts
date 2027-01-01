@@ -60,13 +60,14 @@ export function awardRun(s: Save, id: AnimalId, run: RunResult, fromGoals = 0): 
   return { gained, from, to: levelOf(s, id) };
 }
 
-export function isUnlocked(id: AnimalId, best: number, s: Save): boolean {
+/** `done` is how many of the game's levels are finished. */
+export function isUnlocked(id: AnimalId, best: number, s: Save, done = 0): boolean {
   const u = animal(id).unlock ?? {};
-  return best >= (u.best ?? 0) && totalLevels(s) >= (u.levels ?? 0);
+  return (best >= (u.best ?? 0) || done >= (u.stage ?? Infinity)) && totalLevels(s) >= (u.levels ?? 0);
 }
 /** What is still missing, in words and as a fraction for a bar. */
-export function unlockGoal(id: AnimalId, best: number, s: Save): { text: string; have: number; need: number } {
+export function unlockGoal(id: AnimalId, best: number, s: Save, done = 0): { text: string; have: number; need: number } {
   const u = animal(id).unlock ?? {};
-  if (best < (u.best ?? 0)) return { text: `SCORE ${u.best}`, have: best, need: u.best! };
+  if (best < (u.best ?? 0) && done < (u.stage ?? Infinity)) return { text: `SCORE ${u.best}${u.stage ? ` OR FINISH LEVEL ${u.stage}` : ''}`, have: best, need: u.best! };
   return { text: `${u.levels ?? 0} ANIMAL LEVELS`, have: totalLevels(s), need: u.levels ?? 0 };
 }

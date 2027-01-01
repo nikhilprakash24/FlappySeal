@@ -23,8 +23,8 @@ export interface AnimalConfig {
   level?: string;
   size?: string;
   stats?: { weight: number; power: number; agility: number };
-  /** Every condition named must be met. `best` is the high score, `levels` the sum of all animal levels. */
-  unlock?: { best?: number; levels?: number };
+  /** `best` is the endless high score; finishing level `stage` does instead. `levels`, the sum of all animal levels, must be met as well. */
+  unlock?: { best?: number; stage?: number; levels?: number };
   dive: DiveSpec;
   /** Earned with dive skill, then chosen on the animal screen. Different, never simply better. */
   second?: DiveSpec;

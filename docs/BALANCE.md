@@ -1,10 +1,11 @@
 # Balance
 
-Two commands, and neither changes the game.
+Three commands. Only `npm run gradient -- fit` changes the game.
 
 | Command | What it does |
 | --- | --- |
 | `npm run balance` | Plays thousands of simulated runs and prints how hard every map, difficulty, animal and dive is. Also checks that open-water caves have a way through. |
+| `npm run gradient` | Measures every level, and Easy, Normal and Hard in endless runs, in both modes. With `-- fit` it sets the levels, see [LEVELS.md](LEVELS.md). |
 | `npm run runs -- links.txt` | Reads run links from a text file, plays them back and compares the people with the simulated players. Other text in the file is ignored. |
 
 ## The simulated players

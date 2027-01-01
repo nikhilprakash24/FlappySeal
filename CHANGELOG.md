@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (not released yet)
+
+- **Levels:** 24 caves with a finish, in eight worlds, each harder than the last. Three stars each: finish, lose no life, take the coins. Finishing levels 4, 10 and 16 opens the otter, sea lion and penguin.
+- **Swim needs far fewer presses.** Hold left to rise, hold right to sink, let go to level off. With nothing pressed the animal glides on, and it never stops moving forward. Strokes and dives speed it up.
+- **Swim is an equal mode.** It comes first on the menu, new players start in it, and the daily cave has a Swim best. Players with an Arcade score stay in Arcade.
+- **Easy, Normal and Hard are further apart in endless runs.** Easy has one more life and builds up slowly. Hard builds up twice as fast. Normal is unchanged.
+- **Fixed:** a hatch could be dived through again and again after coming back from its grotto, for endless XP. Each opens once now.
+- For developers: `npm run gradient` measures the levels and difficulties, and `npm run gradient -- fit` sets the level numbers.
+
+High scores are kept. Run links from 1.2.0 need that version.
+
 ## 1.2.0 (not released yet)
 
 Everything since 1.1.0. Parts of it were first tried on the site as 2.0.0-beta.1 to beta.4.

@@ -27,7 +27,7 @@ What a level gives, per level above the first:
 - 0.03 s more safe time after losing a life (0.57 s at level 20). On one-life maps this does nothing.
 - 1.5% shorter dive recharge (28.5% at level 20; never below half). The harbor seal has no recharge, so it gains nothing here.
 
-Unlocks: the otter, sea lion and penguin open at a high score of 10, 25 and 40. The turtle, dolphin,
+Unlocks: the otter, sea lion and penguin open at an endless high score of 10, 25 and 40, or on finishing level 4, 10 and 16. The turtle, dolphin,
 walrus and manta open at 8, 14, 20 and 28 animal levels added together. An animal you have never
 played counts as 0.
 

@@ -2,13 +2,20 @@
 
 import { botStep, Game } from '../game';
 import { perksAt } from '../progress';
+import { LEVELS, type Style } from '../levels';
 import { decodeRun, type RunRecord } from '../replay';
 import { wayThrough } from './reach';
 import { HUMANS, humanPlayer } from './player';
 
-export interface Job { who: keyof typeof HUMANS | 'perfect'; animal: string; map: string; diff: string; dive?: number; seeds: number; from?: number; cap: number; seedList?: number[] }
+export interface Job { who: keyof typeof HUMANS | 'perfect'; animal: string; map: string; diff: string; dive?: number; seeds: number; from?: number; cap: number; seedList?: number[]; style?: Style; stage?: number;
+  /** Plays on however often it is hit, so hits can be counted over the whole distance. */
+  endless?: boolean;
+  /** Tries a level at another heat than its own. */
+  heat?: number; cave?: number }
 export interface Played {
   seed: number; score: number; sec: number; hit: string; coins: number; diveCoins: number; hatches: number; portals: number; doubloons: number; bricks: number;
+  /** Presses, not counting letting go; times hit; pixels swum; and whether a level was finished. */
+  presses: number; hits: number; px: number; won: boolean;
   /** Seconds between last changing area and the end, and whether the end came inside another area. */
   sinceArea: number; inArea: boolean;
 }
@@ -16,16 +23,21 @@ export interface Played {
 const none = (): void => { /* nothing to show */ };
 export const seedOf = (i: number): number => (1000 + i * 7919) >>> 0;
 
-function make(over: () => void, area: () => void = none): Game {
-  return new Game(document.createElement('canvas'), 170, { onStart: none, onScore: none, onCoins: none, onLives: none, onGameOver: over, onArea: area });
+function make(over: () => void, area: () => void = none, lives: () => void = none): Game {
+  return new Game(document.createElement('canvas'), 170, { onStart: none, onScore: none, onCoins: none, onLives: lives, onGameOver: over, onArea: area });
 }
 
 export function simulate(j: Job): Played[] {
   const seeds = j.seedList ?? Array.from({ length: j.seeds }, (_, i) => seedOf(i + (j.from ?? 0)));
+  if (j.heat !== undefined) LEVELS.journey.stages[j.stage! - 1].heat[j.style!] = j.heat;
+  if (j.cave !== undefined) LEVELS.journey.stages[j.stage! - 1].seed[j.style!] = j.cave;
   return seeds.map((seed, n) => {
     let over = false;
-    const g = make(() => { over = true; });
-    g.start(j.animal, j.map, j.diff, seed, false, undefined, j.dive ?? 0);
+    let hits = 0;
+    const g = make(() => { over = true; if (!g.levelState().won) hits++; }, none, () => { hits++; });
+    g.start(j.animal, j.map, j.diff, seed, false, undefined, j.dive ?? 0, j.style, j.stage);
+    if (j.endless) (g as unknown as { lives: number }).lives = 1e6;
+    let px = 0;
     const act = j.who === 'perfect' ? (): void => botStep(g) : humanPlayer(g, HUMANS[j.who], seed * 7 + 1 + n + (j.from ?? 0) * 31);
     let i = 0;
     let changed = -1e9;
@@ -35,11 +47,11 @@ export function simulate(j: Job): Played[] {
       act();
       g.step();
       const s = g.debugState();
-      if (s.state === 'playing') end = i;
+      if (s.state === 'playing') { end = i; if (!s.inGrotto) px = s.distance; }
       if (s.inGrotto !== inside) { inside = s.inGrotto; changed = i; }
     }
     const s = g.debugState();
-    return { seed, score: s.score, sec: end / 60, hit: over ? s.lastHit : '', coins: s.coins, ...s.haul, hatches: g.hatches, sinceArea: (end - changed) / 60, inArea: inside };
+    return { seed, score: s.score, sec: end / 60, hit: over ? s.lastHit : '', coins: s.coins, ...s.haul, presses: g.lastRun().taps.filter(([, kind]) => kind < 2).length, hits, px, won: g.levelState().won, hatches: g.hatches, sinceArea: (end - changed) / 60, inArea: inside };
   });
 }
 
@@ -60,7 +72,7 @@ export function study(run: RunRecord): object {
   // the same cave played by each simulated player, to see which one this person is most like
   const like: Record<string, number> = {};
   for (const who of Object.keys(HUMANS) as (keyof typeof HUMANS)[]) {
-    const sims = simulate({ who, animal: run.animal, map: run.map, diff: run.difficulty, dive: run.dive, seeds: 0, cap: 180, seedList: Array(24).fill(run.seed) }).map((r) => r.score).sort((a, b) => a - b);
+    const sims = simulate({ who, animal: run.animal, map: run.map, diff: run.difficulty, dive: run.dive, style: run.style, stage: run.stage, seeds: 0, cap: 180, seedList: Array(24).fill(run.seed) }).map((r) => r.score).sort((a, b) => a - b);
     like[who] = sims[12];
   }
   return {

@@ -1,19 +1,22 @@
 # Swim mode and currents
 
-The menu offers two ways to play. Every map, animal, difficulty and bonus works in both.
+The game has two equal ways to play. Every level, map, animal, difficulty and bonus works in both. Swim comes
+first on the menu and is where new players start; anyone with an Arcade score stays in Arcade until they switch.
 
-| | Arcade | Swim |
+| | Swim | Arcade |
 | --- | --- | --- |
-| Nothing pressed | The animal falls | It drifts up slowly |
-| Left side | Quick taps, each a push up | A tap is one long stroke; holding keeps rising |
-| Right side | Dive | Dive, the main way down |
-| Tap left during a dive | Swims up | Levels off, so you choose the depth |
-| Tunnels | As built | The same, with more room and extra stretches that sink and rise |
-| High score | Its own | Its own |
+| Nothing pressed | The animal glides on, almost level | It falls |
+| Left side | Hold to rise, let go to level off. A quick tap is one long stroke | Quick taps, each a push up |
+| Right side | Hold to dive and keep sinking, let go to level off. A quick tap is one whole dive | Dive |
+| Moving forward | Never stops. Strokes and dives speed it up, and it eases back to a glide | The map's speed |
+| Tunnels | More room, obstacles further apart, a calmer path, and extra stretches that sink and rise | As built |
+| High score, stars, daily best | Its own | Its own |
+
+One press is one move. A simulated player who never makes a mistake needs about 54 presses a minute in
+Swim and 450 in Arcade. The ones with human limits need about 145 and 240, because they keep correcting themselves.
 
 Unlocks count the better of the two high scores. XP, goals and second dives are shared. Challenges,
-ghosts and replays carry the mode they were swum in. The daily cave is always Arcade, so everyone's
-scores compare.
+ghosts and replays carry the mode they were swum in. The daily cave is the same cave in both modes, with a best for each.
 
 ## Currents, in both modes
 
@@ -34,15 +37,23 @@ In `src/pixel/levels.json`, or on the tuning board (set Mode to Swim to play and
 
 | Field | Meaning | Now |
 | --- | --- | --- |
-| `lift` | Rise when nothing is pressed, added each step | 0.01 |
+| `lift` | Rise when nothing is pressed, added each step | 0.004 |
 | `drag` | Share of speed kept each step | 0.95 |
 | `stroke` | Speed of one tap up | 1.35 |
-| `hold` | Rising speed while held | 0.85 |
+| `hold` | Rising speed while the left side is held | 0.85 |
 | `dive` | Speed of a plain dive | 1.75 |
+| `sink` | Sinking speed while the right side is held after the dive | 0.95 |
+| `tapSteps` | A press shorter than this is a tap and plays to its end; a longer one ends on letting go | 12 |
+| `settle` | Share of the rising or sinking speed left on letting go | 0.25 |
+| `cruise` | Forward speed with nothing pressed, as a share of the map's. Must be above 0 | 0.82 |
+| `rush` | Forward speed in a dive. Strokes and holds give 1 | 1.12 |
+| `ease` | Share of the extra forward speed lost each step | 0.03 |
 | `pattern` | Multiplier on dives that follow a pattern | 0.65 |
 | `rebound` | Share kept of the climb that ends some dives | 0.25 |
 | `current` | Share of a current's push that is felt | 0.3 |
 | `gap` | Multiplier on the clear corridor | 1.08 |
+| `spacing` | Multiplier on the distance between obstacles | 1.3 |
+| `swing` | Multiplier on how far the safe path swings round them | 0.65 |
 | `moves` | Stretches added to every tunnel map | `plunge`, `lift` |
 
 `ride`, in both modes:
@@ -60,8 +71,8 @@ A flow may be at most 0.6 of gravity.
 ## How it is built
 
 `animalPhysics(id, style)` gives the speeds and `mapFor(map, style)` the map. `Game.start` takes the mode
-as its last argument. `Game.release()` ends a hold. A recorded run stores its mode, and letting go as a tap
-of kind 2.
+before the level number. `Game.release('up')` and `release('down')` end a hold. A recorded run stores its mode, and
+letting go as a tap of kind 2 or 3.
 
 Tested in `src/pixel/__tests__/swim.test.ts`: every animal can dive and level off, needs fewer taps and
 uses a larger share of dives than in Arcade, and the added stretches keep a safe path open.

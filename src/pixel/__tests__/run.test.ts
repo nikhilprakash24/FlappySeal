@@ -57,6 +57,23 @@ describe('whole runs with the real game', () => {
     expect(touched).toBeGreaterThan(3);
   }, 60000);
 
+  it('opens each hatch only once, so a grotto cannot be entered again and again', () => {
+    let trips = 0;
+    for (let seed = 1; seed <= 24; seed++) {
+      const g = game();
+      g.start('seal', 'crystal', 'easy', seed, false);
+      let last = -1;
+      let inside = false;
+      for (let i = 0; i < 60 * 60; i++) {
+        botStep(g); g.step();
+        const s = g.debugState();
+        if (s.inGrotto && !inside && s.grottoes) { inside = true; trips++; }
+        if (!s.inGrotto && inside) { inside = false; expect(s.distance).toBeGreaterThan(last + 40); last = s.distance; }
+      }
+    }
+    expect(trips).toBeGreaterThan(5);
+  }, 60000);
+
   it('repeats exactly from its seed, grottoes included', () => {
     const play = (): string => {
       const g = game();

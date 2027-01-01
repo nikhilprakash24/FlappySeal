@@ -9,7 +9,7 @@ export interface Daily { number: number; seed: number; map: string; animal: stri
 const FIRST = Date.UTC(2027, 0, 1);
 
 /** Uses the player's own calendar date, so a new cave opens at their midnight. */
-export function dailyFor(date: Date): Daily {
+export function dailyFor(date: Date, style: Style = 'swim'): Daily {
   const number = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - FIRST) / 86400000) + 1;
   const maps = mapIds().filter((id) => LEVELS.maps[id].tunnel);      // tunnels are the same on every screen size; open water is not
   const animals = playableIds();
@@ -23,6 +23,6 @@ export function dailyFor(date: Date): Daily {
     difficulty: 'normal',
     level: 1,
     dive: 0,
-    style: 'arcade',      // one mode, so everyone's scores compare
+    style,      // the same cave in both modes, each with its own best
   };
 }

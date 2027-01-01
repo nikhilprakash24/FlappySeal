@@ -136,6 +136,10 @@ export interface Difficulty {
   spacing: number;
   hazards: number;
   currents: number;
+  /** Lives added to the map's own. */
+  lives?: number;
+  /** Multiplier on how long a run takes to reach full speed and the tightest corridor. Above 1 is gentler. */
+  ramp?: number;
 }
 
 /** Numbers for how swimming, bumping and being hurt feel, shared by every animal and map. */
@@ -177,6 +181,17 @@ export interface SwimConfig {
   stroke: number;
   hold: number;
   dive: number;
+  /** Speed of sinking while the dive side is held after the dive itself. */
+  sink: number;
+  /** Presses shorter than this many steps are taps: the stroke or dive plays to its end. Longer ones end on letting go. */
+  tapSteps: number;
+  /** Share of the rising or sinking speed left on letting go. */
+  settle: number;
+  /** Forward speed as a share of the map's: gliding with nothing pressed, and during a dive. Strokes and holds give 1. */
+  cruise: number;
+  rush: number;
+  /** Share of the extra forward speed lost each step. */
+  ease: number;
   /** Multiplier on the speeds of dives that follow a pattern: with no gravity they would otherwise overshoot. */
   pattern: number;
   /** Share kept of the rise at the end of a dive (penguin, dolphin), so a dive always ends deeper than it began. */
@@ -185,6 +200,9 @@ export interface SwimConfig {
   current: number;
   /** Multiplier on the clear corridor. */
   gap: number;
+  /** Multipliers on the distance between obstacles, and on how far the safe path swings round them: fewer, longer moves. */
+  spacing: number;
+  swing: number;
   /** Added to every tunnel map's move table in this mode. */
   moves: MoveEntry[];
 }
@@ -201,7 +219,39 @@ export interface RideConfig {
   cut: number;
 }
 
+/** What a level asks at one end of the scale. Pairs are the values at the start and the finish of the level. */
+export interface Heat { speed: Range; gap: Range; open: Range; spacing: number; hazards: number }
+/** One level: a fixed cave with a finish. */
+export interface StageConfig {
+  name: string;
+  map: string;
+  /** The cave, for each mode. */
+  seed: Record<Style, number>;
+  /** For each mode, 0 is as gentle as its `cool`, 1 as hard as its `hot`. Set by `npm run gradient -- fit`. */
+  heat: Record<Style, number>;
+  /** Pixels to the finish. */
+  length: number;
+}
+export interface JourneyConfig {
+  lives: number;
+  mercy: number;
+  /** Share of a level's coins that earns the third star. */
+  coinShare: number;
+  /** Chance of a coin trail after an obstacle, and coins in one. */
+  coinChance: number;
+  coinCount: Range;
+  /** Pixels swum in a grotto under a level's hatch: a detour, so shorter than in an endless run. */
+  grottoLength: number;
+  /** Heat from which pinches, spikes and zigzags appear. */
+  peaksFrom: number;
+  scale: Record<Style, { cool: Heat; hot: Heat }>;
+  /** What the fit aims for: times hit per run, averaged over the three simulated players. `dip` is how much easier than the trend a world starts, and how much harder it ends. */
+  aim: Record<Style, { first: number; last: number; curve: number; dip: number }>;
+  stages: StageConfig[];
+}
+
 export interface LevelFile {
+  journey: JourneyConfig;
   feel: Feel;
   swim: SwimConfig;
   ride: RideConfig;
@@ -289,6 +339,12 @@ export function levelProblems(knownPieces: string[], knownThemes: string[], file
       if (m.tunnel.open[1] < m.gap.min * m.tunnel.tightest) out.push(`${id}: tunnel opening ends smaller than the tightest allowed`);
     }
   }
+  file.journey.stages.forEach((s, i) => {
+    if (!file.maps[s.map]?.tunnel) out.push(`level ${i + 1}: "${s.map}" is not a tunnel map`);
+    if (!Object.values(s.heat).every((h) => h >= 0 && h <= 1)) out.push(`level ${i + 1}: heat must be from 0 to 1`);
+    if (!(s.length >= 400)) out.push(`level ${i + 1}: length must be 400 or more`);
+  });
+  if (!(file.swim.cruise > 0)) out.push('swim: cruise must be above 0, so the animal always moves forward');
   for (const mv of file.swim.moves) if (mv.flow && Math.max(...mv.flow.map(Math.abs)) > file.feel.gravity * 0.6 + 1e-9) out.push(`swim: move "${mv.move}" has a flow stronger than 0.6 of gravity`);
   return out;
 }

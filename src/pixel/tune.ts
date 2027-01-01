@@ -280,6 +280,8 @@ function buildControls(): void {
     knob('Distance between obstacles', 'Above 1 spreads them out.', d, 'spacing', 0.6, 1.5, 0.01),
     knob('Hazards', 'Multiplies the weight of every piece marked "scales with difficulty".', d, 'hazards', 0, 2.5, 0.05),
     knob('Currents', 'Multiplies the chance of currents.', d, 'currents', 0, 2.5, 0.05),
+    knob('Extra lives', 'Added to the map\'s own.', d, 'lives', 0, 5, 1),
+    knob('Length of the build-up', 'Multiplies the distance to full speed and the tightest corridor. Above 1 is gentler.', d, 'ramp', 0.2, 3, 0.1),
   );
 
   const shared = [swimCard(), rideCard(), treasureCard(), portalCard(), ...animalCards(), feelCard(), levellingCard()];
@@ -477,7 +479,15 @@ function swimCard(): HTMLElement {
     knob('Dive patterns', 'Multiplier on the speed of dives that follow a pattern.', w, 'pattern', 0.3, 1.5, 0.05),
     knob('Rise after a dive', 'Share kept of the climb that ends some dives.', w, 'rebound', 0, 1, 0.05),
     knob('Share of currents felt', 'There is no gravity to hold against, so currents carry further here.', w, 'current', 0, 1, 0.05),
+    knob('Sink', 'Sinking speed while the right side is held after the dive.', w, 'sink', 0.2, 2, 0.05),
+    knob('Longest tap (steps)', 'A press held longer than this ends when the player lets go.', w, 'tapSteps', 1, 40, 1),
+    knob('Coast on letting go', 'Share of the rising or sinking speed that is left.', w, 'settle', 0, 1, 0.05),
+    knob('Glide', 'Forward speed with nothing pressed, as a share of the map speed.', w, 'cruise', 0.3, 1, 0.02),
+    knob('Dive rush', 'Forward speed during a dive.', w, 'rush', 1, 1.5, 0.02),
+    knob('Loss of forward speed', 'Share of the extra speed lost each step.', w, 'ease', 0.005, 0.2, 0.005),
     knob('Extra room', 'Multiplier on the clear corridor.', w, 'gap', 0.8, 1.5, 0.01),
+    knob('Distance between obstacles', 'Multiplier. Above 1 asks for fewer moves.', w, 'spacing', 0.6, 2, 0.05),
+    knob('Swing of the path', 'Multiplier on how far the safe path swings round obstacles.', w, 'swing', 0.2, 1.5, 0.05),
   );
   return c;
 }
@@ -840,7 +850,7 @@ function restartPlay(): void {
   play.start(view.animal, view.map, view.diff, undefined, true, undefined, view.dive, view.style);
   playCanvas.style.width = `${playCanvas.width * 2}px`;
   playScore.textContent = '';
-  playInfo.textContent = view.style === 'swim' ? 'Hold the left half to rise, tap the right half to dive, tap left to pull out.' : 'Tap the left half to swim up, the right half to dive.';
+  playInfo.textContent = view.style === 'swim' ? 'Hold the left half to rise, hold the right half to sink, let go to glide.' : 'Tap the left half to swim up, the right half to dive.';
 }
 
 playCanvas.addEventListener('pointerdown', (e) => {

@@ -41,11 +41,14 @@ export function humanPlayer(g: Game, h: Human, seed: number): () => void {
     debugState: (): View => {
       const now = past[past.length - 1];
       const seen = past[0];
-      // people allow for their own delay, but only roughly: half the fall since then comes as a surprise
-      const y = seen.y + seen.vy * h.delay * 0.5 + drift + h.lift;
-      return { ...seen, y, state: now.state };
+      // people allow for their own delay, but only roughly: half the fall since then comes as a surprise.
+      // Swim has no fall to make up for, so there they aim at the line itself
+      const y = seen.y + seen.vy * h.delay * 0.5 + drift + (seen.style === 'swim' ? 0 : h.lift);
+      // a hand knows what it is holding without having to see it
+      return { ...seen, y, state: now.state, holding: now.holding, sinking: now.sinking };
     },
     tap: (dir: 'up' | 'down'): void => { if (since >= h.rest) { since = 0; g.tap(dir); } },
+    release: (dir?: 'up' | 'down'): void => g.release(dir),
   } as unknown as Game;
   return () => {
     since++;

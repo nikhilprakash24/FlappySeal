@@ -15,15 +15,23 @@
     "returnMercy": 1.2
   },
   "swim": {
-    "lift": 0.01,
+    "lift": 0.004,
     "drag": 0.95,
     "stroke": 1.35,
     "hold": 0.85,
     "dive": 1.75,
+    "sink": 0.95,
+    "tapSteps": 12,
+    "settle": 0.25,
+    "cruise": 0.82,
+    "rush": 1.12,
+    "ease": 0.03,
     "pattern": 0.65,
     "rebound": 0.25,
     "current": 0.3,
     "gap": 1.08,
+    "spacing": 1.3,
+    "swing": 0.65,
     "moves": [
       {
         "move": "plunge",
@@ -71,6 +79,416 @@
     "after": 6,
     "cut": 0.35
   },
+  "journey": {
+    "lives": 3,
+    "mercy": 1.6,
+    "coinShare": 0.6,
+    "coinChance": 1,
+    "coinCount": [
+      4,
+      6
+    ],
+    "grottoLength": 300,
+    "peaksFrom": 0.4,
+    "scale": {
+      "swim": {
+        "cool": {
+          "speed": [
+            0.52,
+            0.56
+          ],
+          "gap": [
+            64,
+            60
+          ],
+          "open": [
+            168,
+            156
+          ],
+          "spacing": 1.3,
+          "hazards": 0
+        },
+        "hot": {
+          "speed": [
+            0.8,
+            0.83
+          ],
+          "gap": [
+            32,
+            28
+          ],
+          "open": [
+            96,
+            68
+          ],
+          "spacing": 0.5,
+          "hazards": 2.5
+        }
+      },
+      "arcade": {
+        "cool": {
+          "speed": [
+            0.46,
+            0.5
+          ],
+          "gap": [
+            82,
+            78
+          ],
+          "open": [
+            196,
+            186
+          ],
+          "spacing": 1.6,
+          "hazards": 0
+        },
+        "hot": {
+          "speed": [
+            0.78,
+            0.83
+          ],
+          "gap": [
+            46,
+            40
+          ],
+          "open": [
+            130,
+            98
+          ],
+          "spacing": 0.9,
+          "hazards": 1.5
+        }
+      }
+    },
+    "aim": {
+      "swim": {
+        "first": 0.05,
+        "last": 2.3,
+        "curve": 1.2,
+        "dip": 0.15
+      },
+      "arcade": {
+        "first": 0.3,
+        "last": 2.8,
+        "curve": 1.2,
+        "dip": 0.15
+      }
+    },
+    "stages": [
+      {
+        "name": "FIRST SPLASH",
+        "map": "moon",
+        "seed": {
+          "swim": 1110,
+          "arcade": 3128
+        },
+        "heat": {
+          "swim": 0,
+          "arcade": 0.05
+        },
+        "length": 900
+      },
+      {
+        "name": "LANTERN DRIFT",
+        "map": "moon",
+        "seed": {
+          "swim": 138,
+          "arcade": 4174
+        },
+        "heat": {
+          "swim": 0.09,
+          "arcade": 0.09
+        },
+        "length": 1000
+      },
+      {
+        "name": "FULL MOON",
+        "map": "moon",
+        "seed": {
+          "swim": 175,
+          "arcade": 2193
+        },
+        "heat": {
+          "swim": 0.04,
+          "arcade": 0
+        },
+        "length": 1100
+      },
+      {
+        "name": "BLACK WATER",
+        "map": "trench",
+        "seed": {
+          "swim": 7275,
+          "arcade": 1221
+        },
+        "heat": {
+          "swim": 0.27,
+          "arcade": 0.08
+        },
+        "length": 1200
+      },
+      {
+        "name": "ANGLER ALLEY",
+        "map": "trench",
+        "seed": {
+          "swim": 11348,
+          "arcade": 3276
+        },
+        "heat": {
+          "swim": 0.22,
+          "arcade": 0.03
+        },
+        "length": 1300
+      },
+      {
+        "name": "THE LONG DROP",
+        "map": "trench",
+        "seed": {
+          "swim": 1295,
+          "arcade": 2304
+        },
+        "heat": {
+          "swim": 0.27,
+          "arcade": 0.27
+        },
+        "length": 1400
+      },
+      {
+        "name": "LOST CARGO",
+        "map": "wrecks",
+        "seed": {
+          "swim": 2341,
+          "arcade": 4359
+        },
+        "heat": {
+          "swim": 0.12,
+          "arcade": 0.4
+        },
+        "length": 1500
+      },
+      {
+        "name": "BROKEN HULL",
+        "map": "wrecks",
+        "seed": {
+          "swim": 11459,
+          "arcade": 2378
+        },
+        "heat": {
+          "swim": 0.44,
+          "arcade": 0.16
+        },
+        "length": 1600
+      },
+      {
+        "name": "CAPTAIN'S REST",
+        "map": "wrecks",
+        "seed": {
+          "swim": 12505,
+          "arcade": 1406
+        },
+        "heat": {
+          "swim": 0.21,
+          "arcade": 0.3
+        },
+        "length": 1700
+      },
+      {
+        "name": "GREEN DOOR",
+        "map": "kelp",
+        "seed": {
+          "swim": 3461,
+          "arcade": 2452
+        },
+        "heat": {
+          "swim": 0.34,
+          "arcade": 0.44
+        },
+        "length": 1800
+      },
+      {
+        "name": "SWAYING HALL",
+        "map": "kelp",
+        "seed": {
+          "swim": 14597,
+          "arcade": 2489
+        },
+        "heat": {
+          "swim": 0.57,
+          "arcade": 0.38
+        },
+        "length": 1900
+      },
+      {
+        "name": "THE THICKET",
+        "map": "kelp",
+        "seed": {
+          "swim": 4544,
+          "arcade": 508
+        },
+        "heat": {
+          "swim": 0.62,
+          "arcade": 0.43
+        },
+        "length": 2000
+      },
+      {
+        "name": "WARM WATER",
+        "map": "volcano",
+        "seed": {
+          "swim": 11644,
+          "arcade": 1554
+        },
+        "heat": {
+          "swim": 0.47,
+          "arcade": 0.57
+        },
+        "length": 2100
+      },
+      {
+        "name": "STAIRWAY",
+        "map": "volcano",
+        "seed": {
+          "swim": 14708,
+          "arcade": 1591
+        },
+        "heat": {
+          "swim": 0.71,
+          "arcade": 0.43
+        },
+        "length": 2200
+      },
+      {
+        "name": "THE CHIMNEY",
+        "map": "volcano",
+        "seed": {
+          "swim": 1628,
+          "arcade": 2637
+        },
+        "heat": {
+          "swim": 0.56,
+          "arcade": 0.47
+        },
+        "length": 2300
+      },
+      {
+        "name": "JELLY JUNCTION",
+        "map": "cave",
+        "seed": {
+          "swim": 3683,
+          "arcade": 656
+        },
+        "heat": {
+          "swim": 0.79,
+          "arcade": 0.51
+        },
+        "length": 2400
+      },
+      {
+        "name": "MINE ROAD",
+        "map": "cave",
+        "seed": {
+          "swim": 11792,
+          "arcade": 13810
+        },
+        "heat": {
+          "swim": 0.84,
+          "arcade": 0.65
+        },
+        "length": 2500
+      },
+      {
+        "name": "THE PINCH",
+        "map": "cave",
+        "seed": {
+          "swim": 1739,
+          "arcade": 3757
+        },
+        "heat": {
+          "swim": 0.88,
+          "arcade": 0.88
+        },
+        "length": 2600
+      },
+      {
+        "name": "COLD SNAP",
+        "map": "glacier",
+        "seed": {
+          "swim": 767,
+          "arcade": 2785
+        },
+        "heat": {
+          "swim": 0.92,
+          "arcade": 0.73
+        },
+        "length": 2700
+      },
+      {
+        "name": "NARWHAL PASS",
+        "map": "glacier",
+        "seed": {
+          "swim": 3831,
+          "arcade": 3831
+        },
+        "heat": {
+          "swim": 0.88,
+          "arcade": 0.69
+        },
+        "length": 2800
+      },
+      {
+        "name": "ICE TEETH",
+        "map": "glacier",
+        "seed": {
+          "swim": 841,
+          "arcade": 4877
+        },
+        "heat": {
+          "swim": 0.92,
+          "arcade": 0.73
+        },
+        "length": 2900
+      },
+      {
+        "name": "FIRST FACET",
+        "map": "crystal",
+        "seed": {
+          "swim": 2896,
+          "arcade": 12986
+        },
+        "heat": {
+          "swim": 0.96,
+          "arcade": 0.77
+        },
+        "length": 3000
+      },
+      {
+        "name": "RAZOR ROOM",
+        "map": "crystal",
+        "seed": {
+          "swim": 1924,
+          "arcade": 1924
+        },
+        "heat": {
+          "swim": 1,
+          "arcade": 0.91
+        },
+        "length": 3100
+      },
+      {
+        "name": "HEART OF GLASS",
+        "map": "crystal",
+        "seed": {
+          "swim": 3979,
+          "arcade": 10033
+        },
+        "heat": {
+          "swim": 0.95,
+          "arcade": 0.86
+        },
+        "length": 3200
+      }
+    ]
+  },
   "fairness": {
     "reach": 0.6,
     "floatClearance": 8
@@ -109,15 +527,19 @@
       "speed": 0.85,
       "spacing": 1.15,
       "hazards": 0.6,
-      "currents": 0.7
+      "currents": 0.7,
+      "lives": 1,
+      "ramp": 1.5
     },
     "normal": {
       "name": "NORMAL",
-      "gap": 1.0,
-      "speed": 1.0,
-      "spacing": 1.0,
-      "hazards": 1.0,
-      "currents": 1.0
+      "gap": 1,
+      "speed": 1,
+      "spacing": 1,
+      "hazards": 1,
+      "currents": 1,
+      "lives": 0,
+      "ramp": 1
     },
     "hard": {
       "name": "HARD",
@@ -125,7 +547,9 @@
       "speed": 1.15,
       "spacing": 0.9,
       "hazards": 1.4,
-      "currents": 1.3
+      "currents": 1.3,
+      "lives": 0,
+      "ramp": 0.5
     }
   },
   "maps": {
@@ -370,7 +794,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -688,7 +1112,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -840,7 +1264,7 @@
           ],
           "bobSpeed": [
             1.4,
-            2.0
+            2
           ],
           "charge": [
             0.1,
@@ -982,7 +1406,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -1238,7 +1662,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -1517,7 +1941,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -1775,7 +2199,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -2069,7 +2493,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -2354,7 +2778,7 @@
             ],
             "open": [
               0.9,
-              1.0
+              1
             ]
           },
           {
@@ -2734,7 +3158,7 @@
             14
           ],
           "bobSpeed": [
-            1.0,
+            1,
             1.5
           ]
         },
@@ -2895,7 +3319,7 @@
           ],
           "bobSpeed": [
             1.4,
-            2.0
+            2
           ],
           "charge": [
             0.1,

@@ -132,7 +132,7 @@
         "agility": 130
       },
       "unlock": {
-        "best": 10
+        "best": 10, "stage": 4
       },
       "dive": {
         "name": "CORKSCREW",
@@ -191,7 +191,7 @@
         "agility": 75
       },
       "unlock": {
-        "best": 25
+        "best": 25, "stage": 10
       },
       "dive": {
         "name": "TORPEDO",
@@ -257,7 +257,7 @@
         "agility": 120
       },
       "unlock": {
-        "best": 40
+        "best": 40, "stage": 16
       },
       "dive": {
         "name": "DART AND HOOK",
