@@ -15,7 +15,7 @@ Unlocks count the better of the two high scores. XP is shared.
 
 ## Currents, in both modes
 
-Every map has rising and sinking currents, drawn as streaks leaning the way they push.
+Every map has rising and sinking currents, drawn as streaks with arrows: gold pointing down for sinking, pale blue pointing up for rising.
 
 - **Dive with a sinking current** and you ride it: faster, and 2 points once per current. The results screen counts rides.
 - **Dive through a rising current** and it hardly slows you.

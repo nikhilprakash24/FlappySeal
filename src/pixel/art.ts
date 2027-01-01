@@ -754,7 +754,10 @@ export function drawCurrent(c: Ctx, sx: number, w: number, H: number, force: num
   const cx = X + Math.floor(w / 2);
   for (let k = 0; k < 3; k++) {
     const y = Math.round(mod(k * (floor / 3) + dir * t * 18, floor));
-    for (let j = 0; j < 3; j++) { R(c, color, cx - j, y + (up ? j : -j)); R(c, color, cx + j, y + (up ? j : -j)); }
+    // the same arrows as in tunnels: gold pointing down can be ridden, pale blue pointing up lifts
+    for (const [ink, dy] of [['#05081a', dir], [up ? '#a8f0ff' : '#f7d51d', 0]] as [string, number][]) {
+      for (let j = 0; j < 4; j++) { R(c, ink, cx - j, y - dir * j + dy, 1, 2); R(c, ink, cx + j, y - dir * j + dy, 1, 2); }
+    }
   }
   c.globalAlpha = 1;
 }

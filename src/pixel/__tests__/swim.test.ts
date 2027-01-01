@@ -82,9 +82,33 @@ describe('currents', () => {
       else { expect(m.currents.chance, id).toBeGreaterThan(0); expect(m.currents.upChance, id).toBeLessThan(1); }
     }
     for (const style of ['arcade', 'swim'] as Style[]) {
-      expect(['moon', 'kelp', 'volcano'].reduce((n, m) => n + inputs(m, 'seal', style).rides, 0), style).toBeGreaterThan(0);
+      // a player who dives on entering a sinking current gets the ride, its points, and extra speed
+      const g = make('moon', 'seal', 1, style);
+      let ridden = false;
+      for (let i = 0; i < 6000 && !ridden; i++) {
+        const s = g.debugState();
+        if (s.push > 0 && !s.diving && s.floor - s.y > 30) g.tap('down'); else if (!(s.diving && s.push > 0)) botStep(g);
+        const before = g.debugState();
+        g.step();
+        const after = g.debugState();
+        if (after.haul.rides) { ridden = true; expect(after.score - before.score).toBeGreaterThanOrEqual(LEVELS.ride.points); }
+      }
+      expect(ridden, style).toBe(true);
     }
   }, 60000);
+
+  it('a current with a direction always runs the way its tunnel goes', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const gen = makeTunnel(mapFor(LEVELS.maps.cave, 'swim'), LEVELS.difficulties.normal, 'seal', seed);
+      gen.ensure(9000);
+      expect(gen.flows.length).toBeGreaterThan(3);
+      for (const f of gen.flows) {
+        const mid = (x: number): number => (gen.ceil[x] + gen.floor[x]) / 2;
+        const went = mid(f.x + f.w - 1) - mid(f.x);
+        if (Math.abs(went) > 15) expect(Math.sign(went)).toBe(Math.sign(f.force));
+      }
+    }
+  });
 
   it('a saved tuning file from before swim mode still loads', () => {
     const old = JSON.parse(JSON.stringify(SHIPPED_LEVELS)) as Record<string, unknown>;

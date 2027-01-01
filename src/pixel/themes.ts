@@ -312,6 +312,16 @@ export function drawHatch(c: Ctx, sx: number, w: number, y: number, t: number): 
   }
 }
 
+/** Arrowheads that tell the two kinds of current apart: gold pointing down can be ridden, pale blue pointing up lifts. */
+export function drawPush(c: Ctx, sx: number, y: number, force: number): void {
+  const d = force > 0 ? 1 : -1;
+  const X = Math.round(sx), Y = Math.round(y);
+  for (const [colour, dy] of [[INK, d], [force > 0 ? '#f7d51d' : '#a8f0ff', 0]] as [string, number][]) {
+    c.fillStyle = colour;
+    for (let j = 0; j < 4; j++) { c.fillRect(X - j, Y - d * j + dy, 1, 2); c.fillRect(X + j, Y - d * j + dy, 1, 2); }
+  }
+}
+
 /** A current that runs with the tunnel: streaks leaning the way it pushes, kept inside the rock. */
 export function drawFlow(c: Ctx, from: number, to: number, scroll: number, ceil: number[], floor: number[], force: number, t: number): void {
   const s0 = Math.floor(scroll);
@@ -324,6 +334,11 @@ export function drawFlow(c: Ctx, from: number, to: number, scroll: number, ceil:
     for (let k = 0; k < 2; k++) {
       const y = roof + 4 + mod((hash(wx + k * 77) % open) + Math.sign(force) * t * 30, open - 14);
       for (let j = 0; j < 6; j++) c.fillRect(wx - s0 + (j >> 1), Math.round(force < 0 ? y + 6 - j : y + j), 1, 1);
+    }
+    if (wx % 36 === 0 && wx > from + 4 && wx < to - 4) {
+      const y = roof + 7 + mod((hash(wx) % open) + Math.sign(force) * t * 22, open - 14);
+      drawPush(c, wx - s0, y, force);
+      c.fillStyle = force < 0 ? 'rgba(200,255,255,.5)' : 'rgba(225,190,255,.5)';
     }
   }
 }

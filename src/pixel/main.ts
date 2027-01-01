@@ -7,13 +7,12 @@ import '@fontsource/press-start-2p/index.css';
 import './style.css';
 
 import { animal, animalPhysics, animalProblems, playableIds, ROSTER, usingAnimalOverride, type AnimalId } from './animals';
+import { version } from '../../package.json';
 import { animalSvg, PIECES, THEMES } from './art';
 import { diveSvg as drawDive } from './dive';
 import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride, type Style } from './levels';
 import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
-
-declare const __APP_VERSION__: string;   // from package.json, set in vite.config.ts
 
 const UI_SCALE = 5;                    // the screens are laid out for 5 screen pixels per game pixel
 const KEY = { best: 'flappyseal_px_best', animal: 'flappyseal_selected_character', map: 'flappyseal_px_map', difficulty: 'flappyseal_px_difficulty', style: 'flappyseal_px_style', bestSwim: 'flappyseal_px_best_swim', bank: 'flappyseal_px_coins' };
@@ -189,7 +188,7 @@ function boot(): void {
 
   const screens = {
     menu: (): string => `<div class="screen">
-      <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p></div>
+      <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p><p class="small" style="opacity:.6">V${version}</p></div>
       <div class="vbox center" style="gap:12px;min-height:118px;justify-content:center">${animalSvg(state.animal, 9)}<p class="gold">HI-SCORE ${pad(state.best)}</p><p class="small">${animal(state.animal).name} &middot; LV ${levelFor(save.xp[state.animal] ?? 0).level}</p>${state.bank > 0 ? `<p class="small">COINS ${state.bank}</p>` : ''}${usingOverride() || usingAnimalOverride() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
       <div class="grow"></div>
       <div class="stack">
@@ -202,7 +201,6 @@ function boot(): void {
         </div>
         <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
         <button class="nes-btn is-warning" data-act="animals">CHOOSE ANIMAL</button>
-        <p class="small center" style="opacity:.7">V${__APP_VERSION__}</p>
       </div>
     </div>`,
 

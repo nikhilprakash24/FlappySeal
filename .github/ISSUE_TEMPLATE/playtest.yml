@@ -4,7 +4,7 @@ labels: [playtest]
 body:
   - type: input
     id: version
-    attributes: { label: Version, description: Shown at the bottom of the menu, placeholder: V1.0.0 }
+    attributes: { label: Version, description: Shown on the menu under the title, placeholder: V1.1.0 }
     validations: { required: true }
   - type: input
     id: device
@@ -12,7 +12,7 @@ body:
     validations: { required: true }
   - type: input
     id: where
-    attributes: { label: "Map, animal and difficulty", placeholder: "Sea Cave, Seal, Normal" }
+    attributes: { label: "Map, animal, difficulty and run number", placeholder: "Sea Cave, Seal, Normal, run 123456" }
   - type: textarea
     id: what
     attributes: { label: What happened, description: A screenshot helps }

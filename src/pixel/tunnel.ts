@@ -350,7 +350,8 @@ export class TunnelGen<T extends Solid> {
       }
       this.doors.push({ x, y, side, area: door.area, lane, used: false });
     }
-    if (mv.flow) this.flows.push({ x: x0, w: len, force: this.range(mv.flow) });
+    // a stretch that had to turn the other way for want of room takes its current with it
+    if (mv.flow) this.flows.push({ x: x0, w: len, force: this.range(mv.flow) * (mv.dir && signed * dir < 0 ? -1 : 1) });
     if (mv.coinLine) {
       const weave = this.range(mv.coinWeave ?? [0, 0]);
       for (let i = first ? t.view : 10; i < len - 10; i += mv.coinLine) {

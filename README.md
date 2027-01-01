@@ -3,16 +3,16 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**[Play the released version](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md) · [Changelog](CHANGELOG.md)
+**Version 1.2.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
-This branch is version 1.1.0.
+**[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
 ## Run it
 
 Needs Node 22 or newer.
 
 ```bash
-npm install
+npm ci
 npm run dev          # the game at /, the tuning board at /tune.html
 npm run test:run     # all tests
 npm run build        # the site, in dist/
@@ -41,6 +41,7 @@ only; there are no accounts, no server and no tracking.
 | [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |
 | [Improvements](docs/IMPROVEMENTS.md) | What was added and what is proposed |
+| [Playtesting](docs/PLAYTESTING.md) | What to send testers |
 | [Releasing](docs/RELEASING.md) | The checks and steps for a new version |
 
 **Every other document in this repository is history.** They describe the earlier Phaser game, or plans
