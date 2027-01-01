@@ -3,14 +3,17 @@
  * Everything about what appears where comes from levels.json, through the Generator.
  */
 
-import { animal as animalConfig, animalPhysics, ROSTER } from './animals';
+import { animalPhysics, ROSTER, animal as animalConfig } from './animals';
 import {
   animalArt, drawAnimal, drawCoin, drawCurrent, drawDarkness, drawTunnel, FLOOR_H, PIECES, THEMES, TUNNEL_SKINS,
   type AnimalArt, type AnimalId, type Ctx, type Obstacle, type Rect,
 } from './art';
 import { Dive, diveTrace } from './dive';
+import { diveOf } from './goals';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range, type Style } from './levels';
+import type { RunRecord } from './replay';
+import type { Cue } from './sound';
 import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
 import { brickBox, mouthOf, nextDoor, Treasure, type Door } from './treasure';
 import { TunnelGen } from './tunnel';
@@ -35,6 +38,10 @@ export interface GameEvents {
   onArea?(name: string, through: 'hatch' | 'portal'): void;
   /** Points that did not come from distance or obstacles. */
   onBonus?(what: 'doubloon' | 'brick' | 'ride', points: number): void;
+  /** Something worth hearing happened. */
+  onCue?(cue: Cue): void;
+  /** The ghost's run ended. */
+  onGhostOver?(score: number): void;
 }
 
 /** What the animal's level adds to a run. */
@@ -45,7 +52,17 @@ interface Outside {
   currents: Current[]; treasure: Treasure; speed: number; length: number; door: Door | null;
 }
 /** What a run collected besides its score and coins. */
-export interface Haul { doubloons: number; bricks: number; portals: number; rides: number }
+export interface Haul { doubloons: number; bricks: number; portals: number; rides: number; diveCoins: number }
+
+/** Three by five pixels each, one number per row. */
+const DIGITS: Record<string, number[]> = {
+  '+': [0, 2, 7, 2, 0], 0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 7, 1, 7], 4: [5, 5, 7, 1, 1],
+  5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 1, 1, 1], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7],
+};
+function drawDigits(c: Ctx, text: string, x: number, y: number, color: string): void {
+  c.fillStyle = color;
+  [...text].forEach((ch, i) => DIGITS[ch]?.forEach((bits, row) => { for (let b = 0; b < 3; b++) if (bits & (4 >> b)) c.fillRect(x + i * 4 + b, y + row, 1, 1); }));
+}
 
 /** An area takes on the zoom and height of the map it is entered from, so the screen never changes size. */
 export function fitArea(area: MapConfig, view: number, worldHeight: number, playerX: number): MapConfig {
@@ -187,7 +204,8 @@ export class Generator {
     const sides = [lane - clear, lane + clear].filter(fits);
     const preferred = sides.filter(liked);
     const choice = preferred.length ? preferred : sides;
-    const y = choice.length ? choice[Math.floor(this.rnd() * choice.length)] : (lane > (top + floor) / 2 ? top + 8 : floor - 10);
+    const beside = choice.length ? choice[Math.floor(this.rnd() * choice.length)] : (lane > (top + floor) / 2 ? top + 8 : floor - 10);
+    const y = def.hangs ? Math.max(top + 1, lane - clear) : beside;
 
     const obstacle = def.build({
       H: this.H, W: VIEW_W, ceiling: top,
@@ -238,7 +256,13 @@ export class Game {
   private camY = 0;
   private passed = 0;
   private tick = 0;
-  private run = { seed: 0, animal: '', map: '', difficulty: '', style: 'arcade' as Style, taps: [] as [number, number][] };
+  /** Background movement while waiting for the first tap. Never part of the run, so a wait changes nothing. */
+  private drift = 0;
+  /** The recorded run being played back; taps from the player are ignored. */
+  private script: RunRecord | null = null;
+  private nextTap = 0;
+  private ghost: Game | null = null;
+  private run = { seed: 0, animal: '', map: '', difficulty: '', dive: 0, style: 'arcade' as Style, taps: [] as [number, number][] };
   private ctx: Ctx;
   private events: GameEvents;
   private state: State = 'over';
@@ -261,7 +285,7 @@ export class Game {
   private travelled = 0;
   private outside: Outside | null = null;
   private grottoes = 0;
-  private haul: Haul = { doubloons: 0, bricks: 0, portals: 0, rides: 0 };
+  private haul: Haul = { doubloons: 0, bricks: 0, portals: 0, rides: 0, diveCoins: 0 };
   private style: Style = 'arcade';
   /** Swim mode: the swim side is being held. */
   private holding = false;
@@ -302,6 +326,12 @@ export class Game {
   private currents: Current[] = [];
   private coins: Coin[] = [];
   private sparkles: { x: number; y: number; life: number }[] = [];
+  /** For show only, and never read by the simulation: points floating up, brick chips, and the jolt of losing a life. */
+  private pops: { x: number; y: number; life: number; text: string }[] = [];
+  private chips: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
+  private jolt = 0;
+  /** Off for players who ask their device for less motion. */
+  shakes = true;
   private mask: HTMLCanvasElement | null = null;
 
   constructor(private canvas: HTMLCanvasElement, height: number, events: GameEvents) {
@@ -326,18 +356,18 @@ export class Game {
 
   /** Sets up a run. With `animate` false nothing is scheduled, for stepping by hand in simulations. */
   start(animal: AnimalId, mapId: string, difficultyId: string, seed = (Math.random() * 2 ** 32) >>> 0, animate = true,
-    perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 }, style: Style = 'arcade'): void {
+    perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 }, dive = 0, style: Style = 'arcade'): void {
     this.animalId = animal;
     this.diffId = difficultyId;
     this.seed = seed;
     this.perks = perks;
-    const spec = animalConfig(animal).dive;
+    const spec = diveOf(animal, dive);
     this.dive = new Dive(style === 'swim' && spec.path ? { ...spec, path: spec.path.map(([at, v]) => [at, v * LEVELS.swim.pattern * (at > 0 && v < 0 ? LEVELS.swim.rebound : 1)]) } : spec, perks.cooldownScale);
     this.upWaiting = false;
     this.outside = null;
     this.travelled = 0;
     this.grottoes = 0;
-    this.haul = { doubloons: 0, bricks: 0, portals: 0, rides: 0 };
+    this.haul = { doubloons: 0, bricks: 0, portals: 0, rides: 0, diveCoins: 0 };
     this.style = style;
     this.holding = false;
     this.rideSteps = 0;
@@ -357,11 +387,15 @@ export class Game {
     this.tun = this.map.tunnel ? makeTunnel(this.map, diff, animal, seed) : null;
     this.gen = new Generator(this.map, diff, mulberry32(seed), this.H, this.art.hit.h, this.phys.climb);
     this.treasure = new Treasure(this.map, mulberry32(seed ^ 0x2f6e2b1), this.W);
+    this.script = null;
+    this.nextTap = 0;
+    this.ghost = null;
+    this.drift = 0;
     this.y = Math.round(this.H * 0.4);
     this.passed = 0;
     this.camY = 0;
     this.tick = 0;
-    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', style, taps: [] };
+    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', dive, style, taps: [] };
     if (this.tun) {
       this.tun.ensure(this.W + 200);
       this.y = this.tun.lane[this.px] - this.art.h / 2;
@@ -383,6 +417,9 @@ export class Game {
     this.currents = [];
     this.coins = [];
     this.sparkles = [];
+    this.pops = [];
+    this.chips = [];
+    this.jolt = 0;
     this.state = 'ready';
     this.paused = false;
     if (animate && !this.raf) {
@@ -405,21 +442,60 @@ export class Game {
     return this.paused;
   }
 
+  /** Hatches broken so far. */
+  get hatches(): number { return this.grottoes; }
+
   tally(): Haul { return { ...this.haul }; }
 
   livesLeft(): number {
     return this.lives;
   }
 
+  /** Plays a recorded run from its start. */
+  replay(run: RunRecord, perks: RunPerks, animate = true): void {
+    if (!LEVELS.maps[run.map].tunnel) this.resize(run.height, run.map);      // a tunnel is the same at any height
+    this.start(run.animal, run.map, run.difficulty, run.seed, animate, perks, run.dive, run.style);
+    this.script = run;
+  }
+
+  /** Swims a recorded run beside this one, from the first tap. Call after `start`, with the same seed, map and animal. */
+  race(run: RunRecord, perks: RunPerks): void {
+    const none = (): void => { /* the ghost reports only its end */ };
+    const ghost = new Game(document.createElement('canvas'), run.height, {
+      onStart: none, onScore: none, onCoins: none, onLives: none, onGameOver: (score) => this.events.onGhostOver?.(score),
+    });
+    ghost.replay(run, perks, false);
+    this.ghost = ghost;
+  }
+
   tap(dir: 'up' | 'down'): void {
+    if (!this.script) this.press(dir);
+  }
+
+  /** The taps of a recording, on the steps they were made. */
+  private playScript(run: RunRecord): void {
+    while (this.nextTap < run.taps.length && run.taps[this.nextTap][0] <= this.tick) {
+      const kind = run.taps[this.nextTap++][1];
+      if (kind === 2) this.letGo(); else this.press(kind ? 'up' : 'down');
+    }
+    if (this.state === 'playing' && this.tick > run.steps + 1) this.die();        // the recording ended here, so the replay does too
+  }
+
+  private press(dir: 'up' | 'down'): void {
     if (this.paused) return;
     if (this.state === 'ready') {
       this.state = 'playing';
+      // every run starts from the same instant and height, however long the player waited
+      this.t = 0;
+      this.y = this.tun ? this.tun.lane[this.px] - this.art.h / 2 : Math.round(this.H * 0.4);
       this.events.onStart();
     }
-    if (dir === 'up') this.holding = this.style === 'swim';
-    if (this.state !== 'playing' || this.warp > 0) return;
-    this.run.taps.push([this.tick, dir === 'up' ? 1 : 0]);
+    if (this.state !== 'playing') return;
+    const hold = this.style === 'swim' && dir === 'up';
+    if (hold) this.holding = true;
+    if (this.warp > 0 && !hold) return;
+    this.run.taps.push([this.tick, dir === 'up' ? 1 : 0]);      // a hold that starts between areas counts too, so it is recorded
+    if (this.warp > 0) return;
     if (dir === 'up') {
       if (this.dive.locked) this.upWaiting = true; else this.swimUp();
       return;
@@ -428,10 +504,15 @@ export class Game {
     this.dive.start();                                        // recharging: the tap is still a plain push down
     this.upWaiting = false;
     this.vy = this.phys.down;
+    this.events.onCue?.('dive');
   }
 
   /** The swim side was let go. Only Swim mode cares. */
   release(): void {
+    if (!this.script) this.letGo();
+  }
+
+  private letGo(): void {
     if (!this.holding) return;
     this.holding = false;
     if (this.state === 'playing') this.run.taps.push([this.tick, 2]);
@@ -442,6 +523,8 @@ export class Game {
     const pullOut = this.style === 'swim' && this.dive.active && this.vy > 0;
     this.dive.stop();
     this.vy = pullOut ? 0 : -this.phys.up;       // in Swim the first tap out of a dive levels off, so depth is chosen
+    this.events.onCue?.('up');
+    for (const dx of [2, 5]) this.bubbles.push({ x: this.px + dx, y: this.y + this.art.h, life: 10 });
   }
 
   /** Vertical movement for one step: the dive pattern while one plays, otherwise gravity, water drag and currents. */
@@ -471,6 +554,8 @@ export class Game {
     if (++this.rideSteps >= LEVELS.ride.after && !this.ridden.has(c)) {
       this.ridden.add(c);
       this.haul.rides++;
+      this.events.onCue?.('ride');
+      this.pops.push({ x: this.px + this.art.w, y: this.y - 8, life: 40, text: `+${LEVELS.ride.points}` });
       this.reward('ride', LEVELS.ride.points);
     }
     return LEVELS.ride.surge;
@@ -488,6 +573,8 @@ export class Game {
   }
 
   private hurt(): void {
+    this.events.onCue?.('hurt');
+    this.jolt = 10;
     this.events.onLives(--this.lives);
     this.mercy = Math.round(((this.map.mercy ?? 1.2) + this.perks.mercySeconds) * 60);
     this.dive.stop();
@@ -495,6 +582,7 @@ export class Game {
   }
 
   private die(): void {
+    this.events.onCue?.('death');
     this.state = 'dying';
     this.dying = LEVELS.feel.deathSteps;
     this.vy = -1.2;
@@ -530,6 +618,8 @@ export class Game {
       this.events.onArea?.(this.map.name, door ? 'portal' : 'hatch');
     }
     this.sparkles = [];
+    this.pops = [];
+    this.chips = [];
     this.bubbles = [];
     this.dive.stop();
     this.upWaiting = false;
@@ -567,6 +657,9 @@ export class Game {
       if (!me.some((m) => overlap(m, box))) continue;
       tr.bump(b, laneAt(b));
       this.haul.bricks++;
+      this.events.onCue?.('brick');
+      this.pops.push({ x: b.x - s, y: b.y - 8, life: 36, text: `+${tr.cfg.brick.points}` });
+      for (const [vx, vy] of [[-0.6, -1], [0.5, -1.2], [-0.3, -0.5], [0.8, -0.6]]) this.chips.push({ x: b.x - s, y: b.y, vx, vy, life: 26 });
       this.reward('brick', tr.cfg.brick.points);
       const below = this.y + this.art.hit.y + this.art.hit.h / 2 > b.y + 4;
       if (!this.dive.active) this.vy = below ? Math.max(this.vy, this.phys.down * tr.cfg.brick.bounce) : Math.min(this.vy, -this.phys.up * tr.cfg.brick.bounce);
@@ -574,6 +667,8 @@ export class Game {
     tr.doubloons = tr.doubloons.filter((d) => {
       if ((d.fly && d.fly.step < 10) || !overlap(grab, { x: d.x - s - 4, y: d.y - 4, w: 9, h: 9 })) return true;
       this.haul.doubloons++;
+      this.events.onCue?.('doubloon');
+      this.pops.push({ x: d.x - s, y: d.y - 8, life: 44, text: `+${tr.cfg.doubloon.points}` });
       this.reward('doubloon', tr.cfg.doubloon.points);
       for (const k of [-4, 0, 4]) this.sparkles.push({ x: d.x - s + k, y: d.y - Math.abs(k), life: 18 });
       return false;
@@ -581,6 +676,7 @@ export class Game {
     const door = this.openDoors.find((d) => !d.used && me.some((m) => overlap(m, { ...mouthOf(d), x: d.x - s })));
     if (!door) return false;
     this.entering = door;
+    this.events.onCue?.('portal');
     this.warp = LEVELS.feel.warpSteps;
     return true;
   }
@@ -610,9 +706,9 @@ export class Game {
     return brick && { y: brick.y + 9, dx: brick.x - at, kind: 'brick' };
   }
 
-  /** Everything needed to play the last run again exactly: the seed and each tap with the step it landed on (1 up, 0 dive, 2 let go). */
-  lastRun(): { seed: number; animal: string; map: string; difficulty: string; style: Style; taps: [number, number][]; steps: number; score: number; distance: number; endedBy: string } {
-    return { ...this.run, steps: this.tick, score: this.score, distance: Math.round(this.scroll), endedBy: this.lastHit };
+  /** Everything needed to play the last run again exactly: the seed and each tap with the step it landed on. */
+  lastRun(): Omit<RunRecord, 'level'> & { distance: number; endedBy: string } {
+    return { ...this.run, height: this.H, steps: this.tick, score: this.score, distance: Math.round(this.scroll), endedBy: this.lastHit };
   }
 
   /** Snapshot for automated play-testing. */
@@ -658,9 +754,12 @@ export class Game {
     };
   }
 
+  /** Steps per frame while watching a replay. */
+  pace = 1;
+
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
-    this.acc += Math.min(0.1, (now - this.last) / 1000);
+    this.acc += Math.min(0.1, (now - this.last) / 1000) * (this.script ? this.pace : 1);
     this.last = now;
     while (this.acc >= STEP) {
       if (!this.paused) this.step();
@@ -710,7 +809,7 @@ export class Game {
       if (--this.warp === Math.floor(LEVELS.feel.warpSteps / 2)) this.crossOver();
       return;
     }
-    if (this.outside && this.scroll >= this.outside.length) { this.warp = LEVELS.feel.warpSteps; return; }
+    if (this.outside && this.scroll >= this.outside.length) { this.events.onCue?.('portal'); this.warp = LEVELS.feel.warpSteps; return; }
 
     const centre = this.scroll + PX + this.art.w / 2;
     const here = tun.flows.filter((f) => centre >= f.x && centre < f.x + f.w);
@@ -743,7 +842,7 @@ export class Game {
       const left = this.scroll + Math.min(...me.map((b) => b.x));
       const right = this.scroll + Math.max(...me.map((b) => b.x + b.w));
       const hatch = rock.wall === 'floor' && tun.hatches.some((h) => right > h.x && left < h.x + h.w);
-      if (hatch && this.dive.smashing) { this.warp = LEVELS.feel.warpSteps; return; }
+      if (hatch && this.dive.smashing) { this.events.onCue?.('hatch'); this.warp = LEVELS.feel.warpSteps; return; }
       // never leave the animal inside rock, whatever the hit costs
       this.y += rock.shift;
       this.dive.stop();
@@ -767,7 +866,9 @@ export class Game {
     for (const coin of this.coins) coin.x -= v;
     this.coins = this.coins.filter((coin) => {
       if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
+        if (this.dive.active) this.haul.diveCoins++;
         this.events.onCoins(++this.coinCount);
+        this.events.onCue?.('coin');
         this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });
         return false;
       }
@@ -795,7 +896,7 @@ export class Game {
     const tun = this.tun!;
     const skin = TUNNEL_SKINS[this.map.theme];
     const cam = Math.round(this.camY);
-    const shake = this.state === 'dying' && this.dying > LEVELS.feel.deathSteps - 12 ? (this.dying % 2 ? 1 : -1) : 0;
+    const shake = this.shake();
     c.setTransform(1, 0, 0, 1, shake, 0);
     theme.background(c, this.W, this.H, this.scroll * 0.6, this.t);
     c.fillStyle = skin.dim;
@@ -809,6 +910,7 @@ export class Game {
     const frame = this.state === 'dying' ? 1 : Math.floor(this.t * (fast ? 10 : 5)) % 2;
     const px = this.px;
     const py = Math.round(this.y);
+    this.drawGhost(c, frame);
     if (this.mercy <= 0 || Math.floor(this.t * 12) % 2 === 0) this.drawSwimmer(c, frame, px, py);
     if (theme.dark) {
       c.setTransform(1, 0, 0, 1, shake, 0);
@@ -821,6 +923,7 @@ export class Game {
       this.drawSigns(c, tun);
       this.drawPickups(c);
     }
+    this.drawShow(c);
     this.drawChecks(c);
     c.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarp(c, px + this.art.w / 2, py - cam + this.art.h / 2);
@@ -829,11 +932,14 @@ export class Game {
 
   /** Advances exactly one 60 Hz step. */
   step(): void {
+    if (this.script) this.playScript(this.script);
+    if (this.ghost && this.state !== 'ready') this.ghost.step();
     this.t += STEP;
+    this.moveShow();
     if (this.tun) { this.stepTunnel(); return; }
     if (this.state === 'playing') this.tick++;
     if (this.state === 'ready') {
-      this.scroll += 0.25;
+      this.drift += 0.25;
       this.y = Math.round(this.H * 0.4) + Math.sin(this.t * 3) * 2;
       return;
     }
@@ -893,7 +999,9 @@ export class Game {
     for (const coin of this.coins) coin.x -= v;
     this.coins = this.coins.filter((coin) => {
       if (overlap(grab, { x: coin.x - 2, y: coin.y - 2, w: 5, h: 5 })) {
+        if (this.dive.active) this.haul.diveCoins++;
         this.events.onCoins(++this.coinCount);
+        this.events.onCue?.('coin');
         this.sparkles.push({ x: coin.x, y: coin.y, life: 14 });
         return false;
       }
@@ -951,9 +1059,9 @@ export class Game {
     if (this.tun) { this.renderTunnel(); return; }
     const c = this.ctx;
     const theme = this.theme;
-    const shake = this.state === 'dying' && this.dying > LEVELS.feel.deathSteps - 12 ? (this.dying % 2 ? 1 : -1) : 0;
+    const shake = this.shake();
     c.setTransform(1, 0, 0, 1, shake, 0);
-    theme.background(c, this.W, this.H, this.scroll, this.t);
+    theme.background(c, this.W, this.H, this.scroll + this.drift, this.t);
     if (!theme.dark) for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, this.map.theme === 'ice');
     for (const o of this.obstacles) o.draw(c, o.x, this.t);
     this.drawPipes(c, false);
@@ -963,16 +1071,18 @@ export class Game {
     const frame = this.state === 'dying' ? 1 : Math.floor(this.t * (fast ? 10 : 5)) % 2;
     const px = PLAYER_X;
     const py = Math.round(this.y);
+    this.drawGhost(c, frame);
     if (this.mercy <= 0 || Math.floor(this.t * 12) % 2 === 0) this.drawSwimmer(c, frame, px, py);
 
     if (theme.dark) {
       c.drawImage(this.darkness(), Math.round(px + this.art.w / 2 - this.W), Math.round(py + this.art.h / 2 - this.H));
       for (const cur of this.currents) drawCurrent(c, cur.x, cur.w, this.H, cur.force, this.t, false);
-      theme.glow?.(c, this.W, this.H, this.scroll, this.t);
+      theme.glow?.(c, this.W, this.H, this.scroll + this.drift, this.t);
       for (const o of this.obstacles) o.glow?.(c, o.x, this.t);
       this.drawPipes(c, true);
       this.drawPickups(c);
     }
+    this.drawShow(c);
     this.drawChecks(c);
     if (this.state === 'dying' && this.dying > LEVELS.feel.deathSteps - 6) {
       c.fillStyle = 'rgba(255,255,255,.75)';
@@ -980,6 +1090,17 @@ export class Game {
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarp(c, px + this.art.w / 2, py + this.art.h / 2);
+  }
+
+  /** The recorded animal, see-through, while both are on the main map and it is on screen. */
+  private drawGhost(c: Ctx, frame: number): void {
+    const g = this.ghost;
+    if (!g || this.outside || g.outside || g.state !== 'playing') return;
+    const x = Math.round(this.px + g.scroll - this.scroll);
+    if (x < -g.art.w || x > this.W) return;
+    c.globalAlpha = 0.45;
+    drawAnimal(c, g.art, frame, x, Math.round(g.y), g.tilt);
+    c.globalAlpha = 1;
   }
 
   private drawSwimmer(c: Ctx, frame: number, x: number, y: number): void {
@@ -1032,6 +1153,28 @@ export class Game {
     const x = this.outside.length + this.px + this.art.w - 2;
     const y = this.tun!.lane[x];
     if (y !== undefined && x - s < this.W + 4) drawPipe(c, x - s, y, base(x, 1), 1, TUNNEL_SKINS[this.outside.map.theme], this.t, false, mouthOnly);
+  }
+
+  private moveShow(): void {
+    if (this.jolt > 0) this.jolt--;
+    const v = this.state === 'playing' ? this.speed : 0;
+    this.pops = this.pops.filter((p) => { p.x -= v * 0.5; p.y -= 0.35; return --p.life > 0; });
+    this.chips = this.chips.filter((p) => { p.x += p.vx - v; p.y += p.vy; p.vy += 0.08; return --p.life > 0; });
+  }
+
+  private shake(): number {
+    if (!this.shakes) return 0;
+    const left = this.state === 'dying' ? this.dying - (LEVELS.feel.deathSteps - 12) : this.jolt;
+    return left > 0 ? (left % 2 ? 1 : -1) : 0;
+  }
+
+  private drawShow(c: Ctx): void {
+    for (const p of this.chips) { c.fillStyle = p.life % 2 ? '#c9a27a' : '#8a6a4c'; c.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); }
+    for (const p of this.pops) {
+      if (p.life < 10 && p.life % 2) continue;                              // blinks out
+      drawDigits(c, p.text, Math.round(p.x) + 1, Math.round(p.y) + 1, '#05081a');
+      drawDigits(c, p.text, Math.round(p.x), Math.round(p.y), '#f7d51d');
+    }
   }
 
   private drawPickups(c: Ctx): void {

@@ -1,6 +1,6 @@
 # Three improvements
 
-The first is built. The other two are proposals.
+The first is built. The second is built for version 2. The third is a proposal.
 
 ## 1. Breakthrough dives and grottoes (built)
 
@@ -29,7 +29,7 @@ close already. That gives a reason to own and learn more than one animal.
 **Next steps for it.** More than one grotto type (`grottoes` in `levels.json` already allows it), a rare
 one with something other than coins, and sound when a hatch breaks.
 
-## 2. Tunnel of the day, with ghosts (proposed)
+## 2. Tunnel of the day, with ghosts (built, see [V2_PLAN.md](V2_PLAN.md))
 
 Everyone gets the same tunnel for one day, and swims beside a faint copy of their own best run or a friend's.
 

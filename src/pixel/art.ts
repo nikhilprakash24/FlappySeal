@@ -702,7 +702,7 @@ export interface PieceCtx {
  * Every piece a level file can name. `gap` pieces fill the screen top and bottom around an opening;
  * `float` pieces sit at a height and can be passed above or below.
  */
-export const PIECES: Record<string, { layout: 'gap' | 'float'; build(k: PieceCtx): Obstacle }> = {
+export const PIECES: Record<string, { layout: 'gap' | 'float'; /** Reaches down from the surface, so it may only go above the lane. */ hangs?: boolean; build(k: PieceCtx): Obstacle }> = {
   coralRock: { layout: 'gap', build: (k) => reefGap(k.H, k.gapTop, k.gapBottom, k.seed) },
   tubeCoral: { layout: 'gap', build: (k) => tubeGap(k.H, k.gapTop, k.gapBottom, k.seed) },
   wreck: { layout: 'gap', build: (k) => wreckGap(k.H, k.gapTop, k.gapBottom, k.seed) },
@@ -712,7 +712,7 @@ export const PIECES: Record<string, { layout: 'gap' | 'float'; build(k: PieceCtx
   jellyfish: { layout: 'float', build: (k) => jellyfish(k.y, k.seed, false, k.num('bob', 10, 16), k.num('bobSpeed', 1.2, 1.8)) },
   glowJelly: { layout: 'float', build: (k) => jellyfish(k.y, k.seed, true, k.num('bob', 10, 16), k.num('bobSpeed', 1.2, 1.8)) },
   anglerfish: { layout: 'float', build: (k) => anglerfish(k.y, k.seed, k.num('bob', 9, 15), k.num('bobSpeed', 1.2, 1.7)) },
-  iceKeel: { layout: 'float', build: (k) => iceKeel(k.y, k.seed, k.num('bob', 8, 14), k.num('bobSpeed', 1, 1.5)) },
+  iceKeel: { layout: 'float', hangs: true, build: (k) => iceKeel(k.y, k.seed, k.num('bob', 8, 14), k.num('bobSpeed', 1, 1.5)) },
   fallingIcicle: { layout: 'float', build: (k) => fallingIcicle(k.H, k.seed, k.num('trigger', 26, 36), k.num('fallAccel', 0.045, 0.06), k.ceiling) },
   narwhal: { layout: 'float', build: (k) => narwhal(k.y, k.num('charge', 0.3, 0.5)) },
   mine: { layout: 'float', build: (k) => mine(k.H, Math.round(k.y), MINE_STEEL) },

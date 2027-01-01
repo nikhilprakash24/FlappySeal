@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the tagged release and adds it to the gh-pages branch:
-#   /            the newest release
+#   /            the newest release; a pre-release such as v2.0.0-beta.1 leaves it alone
 #   /vX.Y.Z/     that release, never changed afterwards
 # Run from a clean checkout of the tag. Commits locally; push with: git push origin gh-pages
 set -euo pipefail
@@ -23,8 +23,10 @@ fi
 [ ! -e "$site/$tag" ] || { echo "$tag is already published. Raise the version instead." >&2; exit 1; }
 
 # replace the root copy, keep every version folder
+if [[ "$tag" != *-* ]]; then
 find "$site" -mindepth 1 -maxdepth 1 ! -name .git ! -name 'v[0-9]*' -exec rm -rf {} +
 cp -r dist/. "$site/"
+fi
 mkdir "$site/$tag"
 cp -r dist/. "$site/$tag/"
 touch "$site/.nojekyll"

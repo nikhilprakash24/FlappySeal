@@ -5,9 +5,9 @@ import { botStep, Game, makeTunnel, mapFor } from '../game';
 import { LEVELS, mapIds, mergeLevels, SHIPPED_LEVELS, type Style } from '../levels';
 import { firstBlockedColumn } from '../tunnel';
 
-const make = (map: string, animal: string, seed: number, style: Style): Game => {
+const make = (map: string, animal: string, seed: number, style: Style, dive = 0): Game => {
   const g = new Game(document.createElement('canvas'), LEVELS.maps[map].tunnel ? 240 : 150, quiet);
-  g.start(animal, map, 'easy', seed, false, undefined, style);
+  g.start(animal, map, 'easy', seed, false, undefined, dive, style);
   return g;
 };
 const tunnels = mapIds().filter((id) => LEVELS.maps[id].tunnel);
@@ -37,15 +37,15 @@ describe('swim mode', () => {
   });
 
   it('every dive takes the animal down, and a tap levels it off', () => {
-    for (const animal of playableIds()) {
-      const g = make('cave', animal, 3, 'swim');
+    for (const animal of playableIds()) for (const dive of [0, 1]) {
+      const g = make('cave', animal, 3, 'swim', dive);
       g.tap('up'); g.release();
       for (let i = 0; i < 6; i++) g.step();
       g.tap('down');
       let s = g.debugState();
       const top = s.y;
       while (s.locked || s.y < top + 5) { g.step(); s = g.debugState(); if (!s.diving) break; }
-      expect(s.y, animal).toBeGreaterThan(top + 4);
+      expect(s.y, `${animal} ${dive}`).toBeGreaterThan(top + 4);
       g.tap('up'); g.release();
       const at = g.debugState().y;
       for (let i = 0; i < 6; i++) g.step();

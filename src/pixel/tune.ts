@@ -9,6 +9,7 @@ import { Game, Generator, animalPhysics, botStep, makeTunnel, mapFor, mulberry32
 import { animalArt } from './art';
 import { ROSTER, animal, animalProblems, clearAnimalOverride, playableIds, replaceRoster, saveAnimalOverride, usingAnimalOverride } from './animals';
 import { diveSvg } from './dive';
+import { diveOf } from './goals';
 import {
   LEVELS, SHIPPED_LEVELS, clearOverride, mergeLevels, difficultyIds, levelProblems, mapIds, saveOverride, usingOverride,
   type Range, type Style } from './levels';
@@ -26,6 +27,7 @@ const view = {
   seed: 7,
   skill: 'average' as keyof typeof SKILLS,
   boxes: false,
+  dive: 0,
   style: 'arcade' as Style,
 };
 const tunnelOf = (): import('./levels').TunnelConfig | undefined => LEVELS.maps[view.map]?.tunnel;
@@ -403,9 +405,19 @@ function animalCards(): HTMLElement[] {
     knob('Plain push down', 'Used by the harbor seal, and by any animal while its dive recharges.', h, 'down', 0.4, 1.8, 0.05),
     knob('Top speed', 'Multiplies the shared limit on falling and rising.', h, 'maxV', 0.4, 1.8, 0.05));
 
-  const d = a.dive;
+  const d = diveOf(view.animal, view.dive);
   const bag = d as unknown as Bag;
   const dive = card(`Dive: ${d.name}`, d.blurb);
+  if (a.second) {
+    const box = el('div', 'knob');
+    const which = el('select');
+    [a.dive, a.second].forEach((x, i) => { const o = el('option', '', `${i ? 'Second' : 'First'}: ${x.name}`); o.value = String(i); which.append(o); });
+    which.value = String(view.dive);
+    which.setAttribute('aria-label', 'Which dive');
+    which.addEventListener('change', () => { view.dive = Number(which.value); buildControls(); changed(); restartPlay(); });
+    box.append(el('label', '', 'Which dive'), which, el('div', 'hint', 'The second dive is earned in the game. Here both are open, and "Try it" uses this one.'));
+    dive.append(box);
+  }
   const picture = el('div');
   picture.style.cssText = 'width:200px;background:var(--bg);border:1px solid var(--line);border-radius:8px';
   const draw = (): void => { picture.innerHTML = diveSvg(d, animalPhysics(view.animal)); };
@@ -764,7 +776,7 @@ function runSim(): void {
     while (i < runs && performance.now() < until) {
       over = false;
       g.resize(tunnel ? tunnel.worldHeight : PREVIEW_H);
-      g.start(view.animal, view.map, view.diff, 1000 + i * 7919, false, undefined, view.style);
+      g.start(view.animal, view.map, view.diff, 1000 + i * 7919, false, undefined, view.dive, view.style);
       let steps = 0;
       while (!over && steps++ < 60 * 240 && g.debugState().score < cap) { botStep(g, skill); g.step(); }
       const s = g.debugState();
@@ -825,7 +837,7 @@ const play = new Game(playCanvas, PREVIEW_H, {
 function restartPlay(): void {
   playCoins = 0;
   play.resize(tunnelOf() ? tunnelOf()!.worldHeight : PREVIEW_H);
-  play.start(view.animal, view.map, view.diff, undefined, true, undefined, view.style);
+  play.start(view.animal, view.map, view.diff, undefined, true, undefined, view.dive, view.style);
   playCanvas.style.width = `${playCanvas.width * 2}px`;
   playScore.textContent = '';
   playInfo.textContent = view.style === 'swim' ? 'Hold the left half to rise, tap the right half to dive, tap left to pull out.' : 'Tap the left half to swim up, the right half to dive.';

@@ -11,7 +11,9 @@ The menu offers two ways to play. Every map, animal, difficulty and bonus works 
 | Tunnels | As built | The same, with more room and extra stretches that sink and rise |
 | High score | Its own | Its own |
 
-Unlocks count the better of the two high scores. XP is shared.
+Unlocks count the better of the two high scores. XP, goals and second dives are shared. Challenges,
+ghosts and replays carry the mode they were swum in. The daily cave is always Arcade, so everyone's
+scores compare.
 
 ## Currents, in both modes
 

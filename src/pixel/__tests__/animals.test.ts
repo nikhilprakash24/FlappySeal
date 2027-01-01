@@ -15,7 +15,7 @@ describe('animals.json', () => {
     f.animals.sealion.hitboxes = [{ x: 2, y: 2, w: 16, h: 10 }];      // the one big box the sea lion used to have
     f.animals.manta.sprite!.rows[0] = '..';
     const p = animalProblems(f).join('\n');
-    expect(p).toMatch(/copy of another/);
+    expect(p).toMatch(/copy of another dive/);
     expect(p).toMatch(/sealion: only \d+% of the hitboxes/);
     expect(p).toMatch(/manta: sprite rows differ/);
   });
@@ -29,14 +29,15 @@ describe('animals.json', () => {
 });
 
 describe('dives', () => {
-  it('trace a different path for every animal', () => {
-    const paths = Object.keys(ROSTER.animals).map((id) => diveTrace(animal(id).dive, animalPhysics(id)).map((y) => Math.round(y)).join());
+  const all = Object.entries(ROSTER.animals).flatMap(([id, a]) => (a.second ? [a.dive, a.second] : [a.dive]).map((d): [string, DiveSpec] => [id, d]));
+  it('trace a different path every time', () => {
+    const paths = all.map(([id, d]) => diveTrace(d, animalPhysics(id)).map((y) => Math.round(y)).join());
     expect(new Set(paths).size).toBe(paths.length);
   });
 
   it('never carry an animal further than half a tunnel, and never jump more than 4 px in a step', () => {
-    for (const id of Object.keys(ROSTER.animals)) {
-      const t = diveTrace(animal(id).dive, animalPhysics(id));
+    for (const [id, d] of all) {
+      const t = diveTrace(d, animalPhysics(id));
       expect(Math.max(...t), id).toBeLessThan(75);
       expect(Math.min(...t), id).toBeGreaterThan(-60);
       t.slice(1).forEach((y, i) => expect(Math.abs(y - t[i]), id).toBeLessThanOrEqual(4));
