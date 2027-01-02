@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.2.0 (not released yet)
+## 1.2.0 (2027-01-02)
 
-Everything since 1.1.0. Parts of it were first tried on the site as 2.0.0-beta.1 to beta.4.
+Everything since 1.1.1. Progress, levels and high scores carry over. Parts of it were first tried on the site as 2.0.0-beta.1 to beta.4.
 
 ### Swim and currents
 
@@ -15,7 +15,6 @@ Everything since 1.1.0. Parts of it were first tried on the site as 2.0.0-beta.1
 
 - New players start on The Trench, which has three lives. Anyone who already has a score keeps their map.
 - The river otter is now labelled EASY and the sea lion HARD, which is how they play. Only the labels changed.
-- **Fixed:** on Ice Shelf, over a third of the hanging ice keels were placed in the only way through. Large animals sometimes had no way past. They now always hang above it.
 - For developers: `npm run balance` measures difficulty with simulated players, and `npm run runs` reads run links testers send.
 
 ### Goals and second dives
