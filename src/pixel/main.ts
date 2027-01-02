@@ -12,7 +12,7 @@ import { animalSvg, PIECES, THEMES } from './art';
 import { dailyFor, type Daily } from './daily';
 import { diveSvg as drawDive } from './dive';
 import { applyRun, chosenDive, diveOf, fillGoals, fits, goalNeed, goalText, goalWhere, goalXp, loadExtras, newGoal, possible, progress, secondOpen, skillForRun, skillNeed, writeExtras, type Goal, type RunCounts } from './goals';
-import { botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
+import { livesFor, botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride, type Style } from './levels';
 import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
 import { schedule, Sound, SOUNDS } from './sound';
@@ -34,7 +34,7 @@ const linkTo = (run: RunRecord): string => `${location.hostname === 'localhost' 
 
 /** What a run is for. A free run uses the menu's choices; the others fix everything, so runs can be compared. */
 interface Setup { kind: 'free' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; dive: number; style: Style; seed?: number; height?: number; ghost?: RunRecord }
-interface DailyBest { number: number; score: number; code: string }
+interface DailyBest { number: number; score: number; code: string; style?: Style }
 
 const SOUND_KEY = 'flappyseal_px_sound';
 const sound = new Sound(read(SOUND_KEY) !== 'off');
@@ -56,7 +56,7 @@ const state = {
   looking: 'seal' as AnimalId,
   map: firstMap(),
   difficulty: difficultyIds().includes(read(KEY.difficulty) ?? '') ? read(KEY.difficulty)! : 'normal',
-  style: (read(KEY.style) === 'swim' ? 'swim' : 'arcade') as Style,
+  style: (read(KEY.style) === 'arcade' ? 'arcade' : 'swim') as Style,
   /** High scores are kept apart: the two modes score at different rates. */
   bests: { arcade: Number(read(KEY.best)) || 0, swim: Number(read(KEY.bestSwim)) || 0 },
   get best(): number { return this.bests[this.style]; },
@@ -105,7 +105,7 @@ const customTuning = (): boolean => usingOverride() || usingAnimalOverride();
 const dailyBest = (d: Daily): { score: number; run: RunRecord | null } => {
   try {
     const b = JSON.parse(read(DAILY_KEY) ?? 'null') as DailyBest | null;
-    if (b?.number === d.number && Number.isFinite(b.score)) { const run = decodeRun(String(b.code)); return { score: b.score, run: typeof run === 'string' ? null : run }; }
+    if (b?.number === d.number && b.style === d.style && Number.isFinite(b.score)) { const run = decodeRun(String(b.code)); return { score: b.score, run: typeof run === 'string' ? null : run }; }
   } catch { /* damaged: no best yet */ }
   return { score: 0, run: null };
 };
@@ -192,7 +192,7 @@ function boot(): void {
     onCoins: (n) => { state.coins = n; cheer(); const el = ui.querySelector('[data-coins]'); if (el) el.textContent = String(n); },
     onLives: () => render(),
     onArea: (name) => { toast(name + '!'); cheer(); },
-    onBonus: (what, points) => { if (what === 'doubloon') toast(`DOUBLOON! +${points}`); if (what === 'ride') toast(`CURRENT RIDE! +${points}`);
+    onBonus: (what, points) => { if (what === 'doubloon') toast(`DOUBLOON! +${points}`); if (what === 'ride') toast(`CURRENT RIDE! +${points}`); if (what === 'heart') toast('A HEART BACK!');
       const el = ui.querySelector('[data-score]');
       if (el) { el.classList.remove('bump'); void (el as HTMLElement).offsetWidth; el.classList.add('bump'); }      // reading the width restarts the animation
     },
@@ -238,7 +238,7 @@ function boot(): void {
       if (now.kind === 'daily') {
         const d = dailyFor(new Date());
         // a run that started before midnight belongs to yesterday's cave
-        if (d.seed === run.seed && (n > dailyBest(d).score || !dailyBest(d).run)) write(DAILY_KEY, JSON.stringify({ number: d.number, score: n, code: encodeRun(state.last) } satisfies DailyBest));
+        if (d.seed === run.seed && (n > dailyBest(d).score || !dailyBest(d).run)) write(DAILY_KEY, JSON.stringify({ number: d.number, score: n, code: encodeRun(state.last), style: d.style } satisfies DailyBest));
       }
       write(RUNS_KEY, JSON.stringify([...savedRuns(), { ...run, at: new Date().toISOString(), unfair: false }].slice(-20)));
       render();
@@ -284,6 +284,7 @@ function boot(): void {
     state.ghostScore = -1;
     cheered.clear();
     game.pace = 1;
+    held.clear();
     game.setPaused(false);
     measure();
     game.resize(H, now.map);
@@ -319,6 +320,8 @@ function boot(): void {
   };
   const soundButton = (): string => `<button class="nes-btn sound" data-act="sound" aria-pressed="${sound.on}" aria-label="Sound"><svg class="px" viewBox="0 0 11 9" width="22" height="18" aria-hidden="true"><path fill="#212529" d="M0 3h2v3h-2zM2 2h1v5h-1zM3 1h1v7h-1zM4 0h1v9h-1z${sound.on ? 'M6 3h1v3h-1zM8 1h1v1h-1zM9 2h1v5h-1zM8 7h1v1h-1z' : 'M6 2h1v1h-1zM7 3h1v1h-1zM8 4h1v1h-1zM9 5h1v1h-1zM10 6h1v1h-1zM10 2h1v1h-1zM9 3h1v1h-1zM7 5h1v1h-1zM6 6h1v1h-1z'}"/></svg></button>`;
   /** Before a run: the goals it can move, or how the map works for a new player. */
+  /** A computer with a mouse: the hints name buttons and keys. */
+  const desk = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const tips = (): string => {
     const mine = now.kind !== 'replay' && state.top >= 5 && unlocked(now.animal) ? extras.goals.filter((g) => fits(g, now.animal, now.map)) : [];
     if (mine.length) return `<p class="small shadow">${mine.map((g) => `${goalText(g)} <span class="gold">${g.have}/${goalNeed(g)}</span>`).join('<br>')}</p>`;
@@ -336,8 +339,8 @@ function boot(): void {
       <div class="grow"></div>
       <div class="stack">
         <button class="mapbtn" data-act="maps" aria-label="Choose map"><img src="${thumb(state.map)}" alt=""><span><span class="small">MAP</span><br>${esc(LEVELS.maps[state.map].name)}</span><span class="gold">&gt;</span></button>
-        <div class="trio" style="grid-template-columns:1fr 1fr">${(['arcade', 'swim'] as Style[]).map((s) => `<button class="nes-btn ${state.style === s ? 'is-success' : ''}" data-act="style" data-id="${s}" aria-pressed="${state.style === s}">${s.toUpperCase()}</button>`).join('')}</div>
-        <p class="small center">${state.style === 'swim' ? 'FLOAT, HOLD TO RISE, DIVE OFTEN' : 'QUICK TAPS AGAINST GRAVITY'}</p>
+        <div class="trio" style="grid-template-columns:1fr 1fr">${(['swim', 'arcade'] as Style[]).map((s) => `<button class="nes-btn ${state.style === s ? 'is-success' : ''}" data-act="style" data-id="${s}" aria-pressed="${state.style === s}">${s.toUpperCase()}</button>`).join('')}</div>
+        <p class="small center">${state.style === 'swim' ? 'RELAXED. HOLD TO RISE OR DIVE' : 'QUICK TAPS AGAINST GRAVITY'}</p>
         <div class="vbox" style="gap:6px">
           <p class="small">DIFFICULTY</p>
           <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${esc(d)}">${esc(LEVELS.difficulties[d].name)}</button>`).join('')}</div>
@@ -377,7 +380,7 @@ function boot(): void {
     },
 
     maps: (): string => {
-      const grid = (ids: string[]): string => `<div class="grid2">${ids.map((id) => { const m = LEVELS.maps[id]; return `<button class="tile ${id === state.map ? 'sel' : ''}" data-act="map" data-id="${id}"><img src="${thumb(id)}" alt=""><span class="name">${m.name}</span><span class="small">${'&#9829;'.repeat(m.lives)}${m.grotto ? ' <span class="gold">+ GROTTO</span>' : ''}</span></button>`; }).join('')}</div>`;
+      const grid = (ids: string[]): string => `<div class="grid2">${ids.map((id) => { const m = LEVELS.maps[id]; return `<button class="tile ${id === state.map ? 'sel' : ''}" data-act="map" data-id="${id}"><img src="${thumb(id)}" alt=""><span class="name">${m.name}</span><span class="small">${'&#9829;'.repeat(livesFor(id, state.style))}${m.grotto ? ' <span class="gold">+ GROTTO</span>' : ''}</span></button>`; }).join('')}</div>`;
       return `<div class="screen">
         <div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>CHOOSE MAP</h2></div>
         <p class="small">TUNNELS</p>${grid(mapIds().filter((id) => LEVELS.maps[id].tunnel))}
@@ -429,7 +432,7 @@ function boot(): void {
       </div>
       <div class="vbox center" style="margin-top:-14px;gap:4px"><div class="score" data-score>${pad(state.score)}</div>
         <div class="hbox shadow" style="gap:10px;font-size:10px">
-          ${LEVELS.maps[now.map].lives > 1 ? `<span style="color:#ff6b6b">${'&#9829;'.repeat(game.livesLeft())}<span style="opacity:.3">${'&#9829;'.repeat(Math.max(0, LEVELS.maps[now.map].lives - game.livesLeft()))}</span></span>` : ''}
+          ${livesFor(now.map, now.style) > 1 ? `<span style="color:#ff6b6b">${'&#9829;'.repeat(game.livesLeft())}<span style="opacity:.3">${'&#9829;'.repeat(Math.max(0, livesFor(now.map, now.style) - game.livesLeft()))}</span></span>` : ''}
           <span class="gold">&#9679; <span data-coins>${state.coins}</span></span>
         </div>
       </div>
@@ -437,8 +440,9 @@ function boot(): void {
       ${game.isPaused() ? `<div class="vbox center hint"><p class="shadow">PAUSED</p></div>` : ''}
       ${now.kind === 'replay' ? `<div class="hbox replay"><button class="nes-btn" data-act="pace">${game.pace}X</button><button class="nes-btn" data-act="boxes">${game.showHitboxes ? 'HIDE' : 'SHOW'} HITBOXES</button><button class="nes-btn" data-act="leave">EXIT</button></div>` : ''}
       ${state.started || game.isPaused() ? '' : `<div class="vbox center hint" style="gap:14px">
-        <p class="shadow blink">TAP TO START</p>
-        <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">&lt; LEFT SIDE<br>${now.style === 'swim' ? 'HOLD TO RISE' : 'SWIM UP'}</p><p class="small shadow" style="text-align:right">RIGHT SIDE &gt;<br>${diveOf(now.animal, now.dive).name}</p></div>
+        <p class="shadow blink">${desk ? 'CLICK' : 'TAP'} TO START</p>
+        <div class="hbox" style="justify-content:space-between;align-self:stretch"><p class="small shadow">${desk ? 'LEFT CLICK OR ARROW' : '&lt; LEFT SIDE'}<br>${now.style === 'swim' ? 'HOLD TO RISE' : 'SWIM UP'}</p><p class="small shadow" style="text-align:right">${desk ? 'RIGHT CLICK OR ARROW' : 'RIGHT SIDE &gt;'}<br>${now.style === 'swim' ? 'HOLD TO DIVE' : diveOf(now.animal, now.dive).name}</p></div>
+        ${now.style === 'swim' ? '<p class="small shadow">LET GO TO GLIDE. THE WATER CARRIES YOU</p>' : ''}
         ${tips()}
       </div>`}
     ${game.isPaused() ? soundButton() : ''}</div>`,
@@ -541,21 +545,53 @@ function boot(): void {
     render();
   };
 
-  // during a run taps count anywhere on the screen, not only on the picture: left half swims up, right half dives
-  window.addEventListener('pointerdown', (e) => {
-    if (state.screen !== 'play') return;           // the other screens scroll, so they wait for a full click
-    e.preventDefault();
+  /**
+   * Fingers, keys and mouse buttons now holding a side, oldest first. In Swim the newest counts; when it is let
+   * go, an older one that is still down takes over again.
+   */
+  const held = new Map<string, 'up' | 'down'>();
+  const press = (by: string, side: 'up' | 'down'): void => { held.delete(by); held.set(by, side); game.tap(side); };
+  const letGo = (by: string): void => {
+    const side = held.get(by);
+    if (!held.delete(by) || !side) return;
+    const left = [...held.values()].pop();
+    if (left === side) return;
+    game.release(side);
+    if (left && state.screen === 'play' && now.style === 'swim' && state.started) game.tap(left);
+  };
+  const letAllGo = (): void => { held.clear(); game.release(); };
+  const button = (e: Event): boolean => {
     const target = (e.target as HTMLElement).closest?.('[data-act]') as HTMLElement | null;
-    if (target) { act(target.dataset.act!, target.dataset.id); return; }
-    game.tap(e.clientX < window.innerWidth / 2 ? 'up' : 'down');
-  });
+    if (target) act(target.dataset.act!, target.dataset.id);
+    return target !== null;
+  };
 
-  // Swim mode: rising lasts as long as the finger that started it stays down
-  let rising: number | null = null;
-  window.addEventListener('pointerdown', (e) => { if (state.screen === 'play' && e.clientX < window.innerWidth / 2) rising = e.pointerId; });
-  for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => { if (e.pointerId === rising) { rising = null; game.release(); } });
-  window.addEventListener('blur', () => game.release());
-  window.addEventListener('keyup', (e) => { if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) game.release(); });
+  // during a run a touch counts anywhere on the screen, not only on the picture: left half swims up, right half dives
+  let mouse = true;
+  window.addEventListener('pointerdown', (e) => {
+    mouse = e.pointerType === 'mouse';
+    if (mouse || state.screen !== 'play') return;           // the other screens scroll, so they wait for a full click
+    e.preventDefault();
+    if (!button(e)) press(`p${e.pointerId}`, e.clientX < window.innerWidth / 2 ? 'up' : 'down');
+  });
+  for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => letGo(`p${e.pointerId}`));
+
+  // with a mouse the button decides, wherever the pointer is. Mouse events, because pointer events skip a second button.
+  window.addEventListener('mousedown', (e) => {
+    if (!mouse || state.screen !== 'play') return;
+    e.preventDefault();
+    window.focus();
+    if (e.button === 0 && button(e)) return;
+    if (e.button === 0 || e.button === 2) press(`m${e.button}`, e.button === 0 ? 'up' : 'down');
+  });
+  window.addEventListener('mouseup', (e) => letGo(`m${e.button}`));
+  window.addEventListener('mousemove', (e) => { if (held.has('m0') && !(e.buttons & 1)) letGo('m0'); if (held.has('m2') && !(e.buttons & 2)) letGo('m2'); });      // let go outside the window
+  window.addEventListener('contextmenu', (e) => { if (playing()) e.preventDefault(); });
+  window.addEventListener('blur', letAllGo);
+
+  const KEYS: Record<string, 'up' | 'down'> = { ArrowLeft: 'up', ArrowUp: 'up', a: 'up', w: 'up', ' ': 'up', ArrowRight: 'down', ArrowDown: 'down', d: 'down', s: 'down' };
+  const keyOf = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  window.addEventListener('keyup', (e) => letGo(`k${keyOf(e)}`));
 
   stage.addEventListener('click', (e) => {
     if (state.screen === 'play') return;
@@ -578,9 +614,8 @@ function boot(): void {
     if (e.key === 'm' || e.key === 'M') act('sound');
     if (e.key === 'h' || e.key === 'H') game.showHitboxes = !game.showHitboxes;
     if (state.screen === 'play') {
-      if (e.repeat && state.style === 'swim') { e.preventDefault(); return; }
-      if (['ArrowUp', 'w', 'W', ' '].includes(e.key)) { e.preventDefault(); game.tap('up'); }
-      if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); game.tap('down'); }
+      const side = KEYS[keyOf(e)];
+      if (side && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!e.repeat) press(`k${keyOf(e)}`, side); return; }
       if (['p', 'P', 'Escape'].includes(e.key)) act('pause');
     } else if ((e.key === 'Enter' || e.key === ' ') && !(e.target as HTMLElement).closest('button')) {
       e.preventDefault();

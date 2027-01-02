@@ -43,9 +43,11 @@ export function humanPlayer(g: Game, h: Human, seed: number): () => void {
       const seen = past[0];
       // people allow for their own delay, but only roughly: half the fall since then comes as a surprise
       const y = seen.y + seen.vy * h.delay * 0.5 + drift + h.lift;
-      return { ...seen, y, state: now.state };
+      // what its own hands are doing it knows at once
+      return { ...seen, y, state: now.state, holding: now.holding, sinking: now.sinking, diving: now.diving, locked: now.locked };
     },
     tap: (dir: 'up' | 'down'): void => { if (since >= h.rest) { since = 0; g.tap(dir); } },
+    release: (): void => g.release(),
   } as unknown as Game;
   return () => {
     since++;

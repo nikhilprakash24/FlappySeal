@@ -28,7 +28,7 @@ const view = {
   skill: 'average' as keyof typeof SKILLS,
   boxes: false,
   dive: 0,
-  style: 'arcade' as Style,
+  style: 'swim' as Style,
 };
 const tunnelOf = (): import('./levels').TunnelConfig | undefined => LEVELS.maps[view.map]?.tunnel;
 
@@ -203,7 +203,7 @@ root.append(wrap);
 function buildControls(): void {
   bar.replaceChildren(
     seg('Level', mapIds(), (m) => LEVELS.maps[m].name, () => view.map, (m) => { view.map = m; }),
-    seg('Mode', ['arcade', 'swim'] as Style[], (s) => (s === 'swim' ? 'Swim' : 'Arcade'), () => view.style, (s) => { view.style = s; }),
+    seg('Mode', ['swim', 'arcade'] as Style[], (s) => (s === 'swim' ? 'Swim' : 'Arcade'), () => view.style, (s) => { view.style = s; }),
     seg('Difficulty', difficultyIds(), (d) => LEVELS.difficulties[d].name, () => view.diff, (d) => { view.diff = d; }),
     seg('Animal', playableIds(), nameOf, () => view.animal, (a) => { view.animal = a; }),
   );
@@ -473,11 +473,21 @@ function swimCard(): HTMLElement {
     knob('Water drag', 'Share of speed kept each step. Lower stops sooner.', w, 'drag', 0.85, 0.99, 0.005),
     knob('Stroke', 'Speed of one tap up.', w, 'stroke', 0.4, 3, 0.05),
     knob('Hold', 'Rising speed while the left side is held.', w, 'hold', 0.2, 2, 0.05),
+    knob('Sink', 'Sinking speed while the right side stays held after a dive.', w, 'sink', 0.2, 2, 0.05),
     knob('Dive push', 'Speed of a plain dive. Dives with a pattern keep their own.', w, 'dive', 0.6, 3.5, 0.05),
     knob('Dive patterns', 'Multiplier on the speed of dives that follow a pattern.', w, 'pattern', 0.3, 1.5, 0.05),
     knob('Rise after a dive', 'Share kept of the climb that ends some dives.', w, 'rebound', 0, 1, 0.05),
     knob('Share of currents felt', 'There is no gravity to hold against, so currents carry further here.', w, 'current', 0, 1, 0.05),
+    knob('Carry', 'Share of a tunnel\'s rise and fall the water gives for free. 0 means every bend needs an input.', w, 'carry', 0, 1, 0.05),
+    knob('Most carry', 'Steeper stretches than this still need the player. Pixels per step.', w, 'carryMax', 0, 1, 0.05),
+    knob('Cushion', 'How near rock the water starts to push back, in pixels.', w, 'cushion', 0, 20, 1),
+    knob('Cushion push', 'How hard it pushes at the rock itself.', w, 'cushionPush', 0, 0.2, 0.01),
     knob('Extra room', 'Multiplier on the clear corridor.', w, 'gap', 0.8, 1.5, 0.01),
+    knob('Pace', 'Multiplier on speed.', w, 'speed', 0.5, 1.3, 0.01),
+    knob('Distance between obstacles', 'Multiplier on spacing.', w, 'spacing', 0.7, 2.5, 0.05),
+    knob('Obstacles in the middle', 'In tunnels, chance that an obstacle bars the middle and not the edge.', w, 'block', 0, 1, 0.05),
+    knob('Fewest lives', 'A map with more keeps its own number.', w, 'lives', 1, 5, 1),
+    knob('Points for a heart back', '0 turns it off.', w, 'heart', 0, 200, 5),
   );
   return c;
 }
@@ -827,7 +837,7 @@ let playCoins = 0;
 /** Runs played in the test panel this visit; they travel with a proposal so the team can replay them. */
 const playRuns: unknown[] = [];
 const play = new Game(playCanvas, PREVIEW_H, {
-  onStart() { playInfo.textContent = 'Left half: swim up. Right half: dive. Keys: W / S or the arrows.'; },
+  onStart() { playInfo.textContent = view.style === 'swim' ? 'Hold to rise or dive, let go to glide.' : 'Left click or arrow: swim up. Right click or arrow: dive.'; },
   onScore(s) { playScore.textContent = `Score ${s} · coins ${playCoins} · lives ${play.livesLeft()}`; },
   onCoins(c) { playCoins = c; },
   onLives() { /* shown with the score */ },
@@ -840,24 +850,28 @@ function restartPlay(): void {
   play.start(view.animal, view.map, view.diff, undefined, true, undefined, view.dive, view.style);
   playCanvas.style.width = `${playCanvas.width * 2}px`;
   playScore.textContent = '';
-  playInfo.textContent = view.style === 'swim' ? 'Hold the left half to rise, tap the right half to dive, tap left to pull out.' : 'Tap the left half to swim up, the right half to dive.';
+  playInfo.textContent = view.style === 'swim' ? 'Hold to rise or dive, let go to glide. Left click or arrow rises, right click or arrow dives. On a phone use the two halves.' : 'Left click or arrow swims up, right click or arrow dives. On a phone use the two halves.';
 }
 
+const SIDE: Record<string, 'up' | 'down'> = { ArrowLeft: 'up', ArrowUp: 'up', a: 'up', w: 'up', ArrowRight: 'down', ArrowDown: 'down', d: 'down', s: 'down' };
 playCanvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   if (play.debugState().state === 'over') { restartPlay(); return; }
   const box = playCanvas.getBoundingClientRect();
-  play.tap(e.clientX < box.left + box.width / 2 ? 'up' : 'down');
+  const left = e.pointerType === 'mouse' ? e.button !== 2 : e.clientX < box.left + box.width / 2;
+  play.tap(left ? 'up' : 'down');
 });
+playCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-  if (e.repeat && view.style === 'swim') return;
-  if (['ArrowUp', 'w', 'W'].includes(e.key)) { e.preventDefault(); play.tap('up'); }
-  if (['ArrowDown', 's', 'S'].includes(e.key)) { e.preventDefault(); play.tap('down'); }
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+  const side = SIDE[e.key];
+  if (!side || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  if (!e.repeat) play.tap(side);
 });
 window.addEventListener('pointerup', () => play.release());
 window.addEventListener('pointercancel', () => play.release());
-window.addEventListener('keyup', () => play.release());
+window.addEventListener('keyup', (e) => { if (SIDE[e.key]) play.release(SIDE[e.key]); });
 playAgain.addEventListener('click', restartPlay);
 
 /* ---------- save ---------- */

@@ -1,16 +1,19 @@
 /** Runs simulations and reads run codes, outside a browser. Started by scripts/balance.mjs and scripts/runs.mjs. */
 
 import { botStep, Game } from '../game';
+import type { Style } from '../levels';
 import { perksAt } from '../progress';
 import { decodeRun, type RunRecord } from '../replay';
 import { wayThrough } from './reach';
 import { HUMANS, humanPlayer } from './player';
 
-export interface Job { who: keyof typeof HUMANS | 'perfect'; animal: string; map: string; diff: string; dive?: number; seeds: number; from?: number; cap: number; seedList?: number[] }
+export interface Job { who: keyof typeof HUMANS | 'perfect'; animal: string; map: string; diff: string; dive?: number; style?: Style; seeds: number; from?: number; cap: number; seedList?: number[] }
 export interface Played {
   seed: number; score: number; sec: number; hit: string; coins: number; diveCoins: number; hatches: number; portals: number; doubloons: number; bricks: number;
   /** Seconds between last changing area and the end, and whether the end came inside another area. */
   sinceArea: number; inArea: boolean;
+  /** Times a side was pressed. */
+  presses: number;
 }
 
 const none = (): void => { /* nothing to show */ };
@@ -25,7 +28,7 @@ export function simulate(j: Job): Played[] {
   return seeds.map((seed, n) => {
     let over = false;
     const g = make(() => { over = true; });
-    g.start(j.animal, j.map, j.diff, seed, false, undefined, j.dive ?? 0);
+    g.start(j.animal, j.map, j.diff, seed, false, undefined, j.dive ?? 0, j.style);
     const act = j.who === 'perfect' ? (): void => botStep(g) : humanPlayer(g, HUMANS[j.who], seed * 7 + 1 + n + (j.from ?? 0) * 31);
     let i = 0;
     let changed = -1e9;
@@ -39,7 +42,7 @@ export function simulate(j: Job): Played[] {
       if (s.inGrotto !== inside) { inside = s.inGrotto; changed = i; }
     }
     const s = g.debugState();
-    return { seed, score: s.score, sec: end / 60, hit: over ? s.lastHit : '', coins: s.coins, ...s.haul, hatches: g.hatches, sinceArea: (end - changed) / 60, inArea: inside };
+    return { seed, score: s.score, sec: end / 60, hit: over ? s.lastHit : '', coins: s.coins, ...s.haul, hatches: g.hatches, sinceArea: (end - changed) / 60, inArea: inside, presses: g.lastRun().taps.filter((t) => t[1] !== 2).length };
   });
 }
 

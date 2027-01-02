@@ -15,19 +15,29 @@
     "returnMercy": 1.2
   },
   "swim": {
-    "lift": 0.01,
-    "drag": 0.95,
+    "lift": 0.002,
+    "drag": 0.93,
     "stroke": 1.35,
     "hold": 0.85,
+    "sink": 0.85,
     "dive": 1.75,
     "pattern": 0.65,
-    "rebound": 0.25,
+    "rebound": 0,
     "current": 0.3,
-    "gap": 1.08,
+    "carry": 0.5,
+    "carryMax": 0.25,
+    "cushion": 5,
+    "cushionPush": 0.04,
+    "gap": 1.2,
+    "speed": 0.88,
+    "spacing": 1.4,
+    "block": 0.85,
+    "lives": 3,
+    "heart": 40,
     "moves": [
       {
         "move": "plunge",
-        "weight": 0.3,
+        "weight": 1,
         "fromDistance": 350,
         "length": [
           150,
@@ -46,7 +56,7 @@
       },
       {
         "move": "lift",
-        "weight": 0.3,
+        "weight": 1,
         "fromDistance": 350,
         "length": [
           150,

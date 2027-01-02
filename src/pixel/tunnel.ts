@@ -420,7 +420,14 @@ export class TunnelGen<T extends Solid> {
         else if (charge === 0) options.push(Math.max(below, ground - down * 0.5));
       }
       if (options.length) {
-        const y = options[Math.floor(this.rObs() * options.length)];
+        const roll = this.rObs();
+        let y = options[Math.floor(roll * options.length)];
+        if (t.block !== undefined && options.length > 1) {
+          // Swim: mostly the side that bars the middle of the tunnel, where a player who does nothing would drift
+          const mid = (roof + ground) / 2;
+          const [near, far] = [...options].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+          y = roll < t.block ? near : far;
+        }
         obstacle = this.o.make({ piece: entry.piece, entry, gapTop: 0, gapBottom: 0, y, seed });
       }
     }

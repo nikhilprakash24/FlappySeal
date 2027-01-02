@@ -23,6 +23,6 @@ export function dailyFor(date: Date): Daily {
     difficulty: 'normal',
     level: 1,
     dive: 0,
-    style: 'arcade',      // one mode, so everyone's scores compare
+    style: 'swim',      // one mode, so everyone's scores compare
   };
 }

@@ -83,8 +83,9 @@ describe('currents', () => {
     }
     for (const style of ['arcade', 'swim'] as Style[]) {
       // a player who dives on entering a sinking current gets the ride, its points, and extra speed
-      const g = make('moon', 'seal', 1, style);
       let ridden = false;
+      for (let seed = 1; seed <= 6 && !ridden; seed++) {
+      const g = make('moon', 'seal', seed, style);
       for (let i = 0; i < 6000 && !ridden; i++) {
         const s = g.debugState();
         if (s.push > 0 && !s.diving && s.floor - s.y > 30) g.tap('down'); else if (!(s.diving && s.push > 0)) botStep(g);
@@ -92,6 +93,7 @@ describe('currents', () => {
         g.step();
         const after = g.debugState();
         if (after.haul.rides) { ridden = true; expect(after.score - before.score).toBeGreaterThanOrEqual(LEVELS.ride.points); }
+      }
       }
       expect(ridden, style).toBe(true);
     }

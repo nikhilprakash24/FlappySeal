@@ -37,7 +37,7 @@ export interface GameEvents {
   /** Another area was entered, through a hatch or a portal. */
   onArea?(name: string, through: 'hatch' | 'portal'): void;
   /** Points that did not come from distance or obstacles. */
-  onBonus?(what: 'doubloon' | 'brick' | 'ride', points: number): void;
+  onBonus?(what: 'doubloon' | 'brick' | 'ride' | 'heart', points: number): void;
   /** Something worth hearing happened. */
   onCue?(cue: Cue): void;
   /** The ghost's run ended. */
@@ -87,8 +87,11 @@ export function mapFor(map: MapConfig, style: Style, area = false): MapConfig {
   if (style === 'arcade') return map;
   const w = LEVELS.swim;
   return {
-    ...map, gap: { ...map.gap, start: map.gap.start * w.gap, min: map.gap.min * w.gap },
-    tunnel: map.tunnel && { ...map.tunnel, moves: area ? map.tunnel.moves : [...map.tunnel.moves, ...w.moves] },
+    ...map, lives: Math.max(map.lives, w.lives),
+    scroll: { start: map.scroll.start * w.speed, max: map.scroll.max * w.speed, perObstacle: map.scroll.perObstacle * w.speed },
+    spacing: { afterGap: map.spacing.afterGap.map((n) => n * w.spacing) as Range, afterFloat: map.spacing.afterFloat.map((n) => n * w.spacing) as Range },
+    gap: { ...map.gap, start: map.gap.start * w.gap, min: map.gap.min * w.gap },
+    tunnel: map.tunnel && { ...map.tunnel, block: w.block, moves: area ? map.tunnel.moves : [...map.tunnel.moves, ...w.moves] },
   };
 }
 
@@ -289,6 +292,10 @@ export class Game {
   private style: Style = 'arcade';
   /** Swim mode: the swim side is being held. */
   private holding = false;
+  /** Swim mode: the dive side is being held. Whichever side was pressed last counts. */
+  private sinking = false;
+  /** Score at which the next life comes back. */
+  private nextHeart = 0;
   /** Steps of diving inside a sinking current, and the currents already paid for. */
   private rideSteps = 0;
   private ridden = new WeakSet<object>();
@@ -370,6 +377,8 @@ export class Game {
     this.haul = { doubloons: 0, bricks: 0, portals: 0, rides: 0, diveCoins: 0 };
     this.style = style;
     this.holding = false;
+    this.sinking = false;
+    this.nextHeart = LEVELS.swim.heart;
     this.rideSteps = 0;
     this.bonus = 0;
     this.cleared = 0;
@@ -491,8 +500,8 @@ export class Game {
       this.events.onStart();
     }
     if (this.state !== 'playing') return;
-    const hold = this.style === 'swim' && dir === 'up';
-    if (hold) this.holding = true;
+    const hold = this.style === 'swim';
+    if (hold) { this.holding = dir === 'up'; this.sinking = dir === 'down'; }
     if (this.warp > 0 && !hold) return;
     this.run.taps.push([this.tick, dir === 'up' ? 1 : 0]);      // a hold that starts between areas counts too, so it is recorded
     if (this.warp > 0) return;
@@ -507,14 +516,15 @@ export class Game {
     this.events.onCue?.('dive');
   }
 
-  /** The swim side was let go. Only Swim mode cares. */
-  release(): void {
-    if (!this.script) this.letGo();
+  /** A side was let go. Only Swim mode cares, and only when it is the side pressed last. */
+  release(dir?: 'up' | 'down'): void {
+    if (!this.script && !(dir === 'up' && this.sinking) && !(dir === 'down' && this.holding)) this.letGo();
   }
 
   private letGo(): void {
-    if (!this.holding) return;
+    if (!this.holding && !this.sinking) return;
     this.holding = false;
+    this.sinking = false;
     if (this.state === 'playing') this.run.taps.push([this.tick, 2]);
   }
 
@@ -532,14 +542,22 @@ export class Game {
     if (this.upWaiting && !this.dive.locked) this.swimUp();
     const p = this.phys;
     const swim = this.style === 'swim';
+    if (swim && this.dive.active && !this.sinking && !this.dive.locked) { this.dive.stop(); this.vy *= 0.5; }      // letting go levels off
     const diving = this.dive.active;
     if (diving && push < 0) push *= LEVELS.ride.cut;                 // a dive cuts through rising water
     if (swim) push *= LEVELS.swim.current;
-    const wanted = this.dive.tick();
+    const locked = this.dive.locked;
+    let wanted = this.dive.tick();
+    // in Swim a held dive never stops sinking, even where its pattern levels out or climbs
+    if (swim && wanted !== null && this.sinking && !locked) wanted = Math.max(wanted, LEVELS.swim.sink * 0.6);
     this.vy = wanted ?? Math.max(-p.maxV, Math.min(p.maxV, (this.vy + p.gravity + push) * p.drag));
-    if (swim && !diving && this.holding) {
-      const rise = -LEVELS.swim.hold * ROSTER.handling[animalConfig(this.animalId).handling].up;
-      if (this.vy > rise) this.vy += (rise - this.vy) * 0.18;
+    if (swim && !diving) {
+      const hand = ROSTER.handling[animalConfig(this.animalId).handling];
+      const rise = -LEVELS.swim.hold * hand.up;
+      const fall = LEVELS.swim.sink * hand.down;
+      if (this.holding && this.vy > rise) this.vy += (rise - this.vy) * 0.18;
+      if (this.sinking && this.vy < fall) this.vy += (fall - this.vy) * 0.18;
+      if (this.tun) this.bearAlong(this.tun);
     }
     this.y += this.vy + (wanted === null ? 0 : push);
     if (swim && diving && !this.dive.active) this.vy = Math.max(this.vy, -0.2);      // a pattern that ends rising would undo itself
@@ -547,9 +565,22 @@ export class Game {
     this.bubbles = this.bubbles.filter((b) => { b.x -= this.speed + 0.3; b.y -= 0.25; return --b.life > 0; });
   }
 
+  /** Swim mode, in tunnels: the water follows the tunnel and is thicker by the rock, so gentle bends need no input. */
+  private bearAlong(tun: TunnelGen<Obstacle>): void {
+    const w = LEVELS.swim;
+    const x = Math.floor(this.scroll + this.px + this.art.w / 2);
+    const mid = (at: number): number => ((tun.ceil[at] ?? 0) + (tun.floor[at] ?? 0)) / 2;
+    const from = Math.max(0, x - 20);
+    const slope = (mid(x + 20) - mid(from)) / (x + 20 - from);
+    this.y += Math.max(-w.carryMax, Math.min(w.carryMax, slope * this.speed * w.carry));
+    const { y, h } = this.art.hit;
+    const near = (gap: number): number => Math.max(0, 1 - Math.max(0, gap) / Math.max(1, w.cushion));
+    this.vy += w.cushionPush * (near(this.y + y - tun.ceil[x]) - near(tun.floor[x] - (this.y + y + h)));
+  }
+
   /** Diving with a sinking current rides it. Returns the speed multiplier for this step. */
   private rideOn(currents: { force: number }[]): number {
-    const c = this.dive.active ? currents.find((f) => f.force > 0) : undefined;
+    const c = this.dive.active || this.sinking ? currents.find((f) => f.force > 0) : undefined;
     if (!c) { this.rideSteps = 0; return 1; }
     if (++this.rideSteps >= LEVELS.ride.after && !this.ridden.has(c)) {
       this.ridden.add(c);
@@ -693,6 +724,13 @@ export class Game {
     this.swum = swum;
     const score = swum + this.cleared + this.bonus;
     if (score !== this.score) this.events.onScore(this.score = score);
+    const every = LEVELS.swim.heart;
+    if (this.style !== 'swim' || every <= 0 || score < this.nextHeart) return;
+    this.nextHeart = score * 2;                          // each one costs twice the score, so hearts never make a run endless
+    if (this.lives >= (this.outside?.map ?? this.map).lives) return;
+    this.events.onLives(++this.lives);
+    this.events.onCue?.('level');
+    this.events.onBonus?.('heart', 0);
   }
 
   private wish(): { y: number; dx: number; kind: 'portal' | 'doubloon' | 'brick' } | undefined {
@@ -720,14 +758,14 @@ export class Game {
     lane?: number; distance: number;
     /** Distance to the next hatch's left edge, its width, and what the dive could do about it now. */
     hatch?: { dx: number; w: number }; diveDepth: number; smashReach: number; diveReady: boolean; diving: boolean; grottoes: number; inGrotto: boolean; warping: boolean;
-    boxes: Rect[]; haul: Haul; area: string; style: Style; holding: boolean; locked: boolean; maxDive: number; minDive: number; ahead?: number; push: number;
+    boxes: Rect[]; haul: Haul; area: string; style: Style; holding: boolean; sinking: boolean; slack?: number; locked: boolean; maxDive: number; minDive: number; ahead?: number; push: number;
     /** Height of the nearest bonus worth steering for, and which kind it is. */
     wish?: { y: number; dx: number; kind: 'portal' | 'doubloon' | 'brick' };
   } {
     const trace = diveTrace(this.dive.spec, this.phys);
     const more = {
       smashReach: Math.max(...trace.slice(0, this.dive.spec.smash[1] + 1)),
-      style: this.style, holding: this.holding, locked: this.dive.locked, maxDive: Math.max(...trace), minDive: trace[this.dive.spec.commit] ?? 0,
+      style: this.style, holding: this.holding, sinking: this.sinking, locked: this.dive.locked, maxDive: Math.max(...trace), minDive: trace[this.dive.spec.commit] ?? 0,
       diveDepth: this.dive.spec.path ? Math.max(...trace) : 0, diveReady: this.dive.ready >= 1, diving: this.dive.active, grottoes: this.grottoes,
       inGrotto: this.outside !== null, warping: this.warp > 0, boxes: this.solid(),
       haul: this.tally(), area: this.map.name, wish: this.wish(), push: this.inCurrent,
@@ -741,7 +779,7 @@ export class Game {
         floor: this.tun.floor[wx + 8] ?? this.H, ceiling: this.tun.ceil[wx + 8] ?? 0, score: this.score,
         coins: this.coinCount, lives: this.lives, lastHit: this.lastHit,
         obstacles: this.obstacles.map((o) => ({ x: o.x, w: o.w, rects: o.rects(this.t) })), currents: [],
-        lane: this.tun.lane[wx + 14], ahead: this.tun.lane[wx + 30], distance: this.scroll,
+        lane: this.tun.lane[wx + 14], ahead: this.tun.lane[wx + 30], slack: Math.max(4, (this.tun.corridorAt(this.scroll) - this.art.hit.h) / 2 - 4), distance: this.scroll,
       };
     }
     return {
@@ -1191,14 +1229,23 @@ export class Game {
 }
 
 /** Swim mode: hold to rise, let go near the line, dive when well above it, and pull out on reaching it. */
-function swimBot(g: Game, s: ReturnType<Game['debugState']>, aim: number): void {
+/** `slack` is how far off the aim it may drift before it matters: a relaxed player lets the water do the rest. */
+function swimBot(g: Game, s: ReturnType<Game['debugState']>, aim: number, slack: number): void {
   const off = s.y + s.h / 2 - aim;                    // positive: too deep
-  if (s.diving) { if (off + s.vy * 3 > 2 && s.vy > 0 && !s.locked) { g.tap('up'); g.release(); } return; }
-  if (s.holding) { if (off < 1) g.release(); return; }
-  if (off > 5 && s.vy > -0.3) g.tap('up');
-  // wait until there is room for the shortest dive this animal can make
-  else if (off < -Math.max(Math.min(11, s.maxDive * 0.4), Math.min(15, s.minDive * 0.85))) { if (s.vy < 0.4) g.tap('down'); }
+  if (s.diving) {
+    if (s.sinking && off + s.vy * 7 > -1) g.release();
+    return;
+  }
+  if (s.sinking) { if (off + s.vy * 8 > -1) g.release(); return; }
+  if (s.holding) { if (off + s.vy * 8 < 1) g.release(); return; }
+  const late = off + s.vy * 10;
+  if (late > slack && s.vy > -0.3) g.tap('up');
+  // wait until there is room for the shortest dive this animal can make; the side stays held while there is further to go
+  else if (late < -slack && off < -Math.max(Math.min(11, s.maxDive * 0.4), Math.min(15, s.minDive * 0.85))) { if (s.vy < 0.4) g.tap('down'); }
 }
+
+/** Lives a run starts with. Swim never gives fewer than its own number. */
+export const livesFor = (mapId: string, style: Style): number => mapFor(LEVELS.maps[mapId], style).lives;
 
 /** Steers toward the middle of the widest open band among the nearest obstacles. Used for balance testing. */
 export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () => number }): void {
@@ -1211,7 +1258,7 @@ export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () =>
     if (skill && skill.rnd() < skill.miss) return;
     if (skill) s.lane += skill.err * Math.sin(s.distance / 41) * Math.sin(s.distance / 17 + 1);
     if (s.wish) s.lane = s.wish.y;
-    if (s.style === 'swim' && !(s.hatch && s.hatch.dx < 4 && s.hatch.dx + s.hatch.w > 4)) { swimBot(g, s, s.wish ? s.lane : (s.lane + s.ahead!) / 2); return; }
+    if (s.style === 'swim' && !(s.hatch && s.hatch.dx < 4 && s.hatch.dx + s.hatch.w > 4)) { swimBot(g, s, s.wish ? s.lane : (s.lane + s.ahead!) / 2, s.wish ? 5 : s.slack!); return; }
     if (s.holding) g.release();
     const centre = s.y + s.h / 2;
     // over a hatch: sink until the dive can reach the floor from here, then take it
@@ -1226,6 +1273,7 @@ export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () =>
     return;
   }
   const near = s.obstacles.filter((o) => o.x + o.w > 10 && o.x < 62).slice(0, 2);
+  let slack = 12;
   let target = s.ceiling + (s.floor - s.ceiling) * 0.45;
   if (near.length) {
     const bands = near.flatMap((o) => o.rects.map((r) => [r.y - 2, r.y + r.h + 2])).sort((a, b) => a[0] - b[0]);
@@ -1234,9 +1282,10 @@ export function botStep(g: Game, skill?: { miss: number; err: number; rnd: () =>
     for (const [y0, y1] of bands) { if (y0 - cur > best[1] - best[0]) best = [cur, y0]; cur = Math.max(cur, y1); }
     if (s.floor - cur > best[1] - best[0]) best = [cur, s.floor];
     target = (best[0] + best[1]) / 2;
+    slack = Math.max(4, (best[1] - best[0] - s.hit.h) / 2 - 4);
   }
   if (s.wish?.kind === 'portal' || (s.wish && s.wish.dx < 20)) target = s.wish.y;
-  if (s.style === 'swim') { swimBot(g, s, target); return; }
+  if (s.style === 'swim') { swimBot(g, s, target, slack); return; }
   const mid = s.y + s.h / 2;
   if (mid > target + 2 && s.vy > -0.2) g.tap('up');
   else if (mid < target - Math.max(9, s.diveDepth * 0.6) && s.vy < 0.8) g.tap('down');

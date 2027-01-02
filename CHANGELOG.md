@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (2027-01-02)
+
+Swim is now the main way to play, and much easier on the hands. Progress, levels and high scores carry over.
+
+- **Hold both ways:** hold to rise, hold to dive deeper, and let go to glide.
+- **The water carries you** round gentle bends and nudges you off the rock.
+- **Made for longer runs:** a calmer pace, more room, three hearts on every map, and hearts to win back with points.
+- **Obstacles bar the middle** more often in Swim, and there are more sinking stretches to ride.
+- **Computer controls:** left and right arrow keys, and the left and right mouse buttons, anywhere on the page. Holding a key no longer taps by itself.
+- **The daily cave is now a Swim cave.** Today's Arcade best for it starts again.
+
 ## 1.2.0 (2027-01-02)
 
 Everything since 1.1.1. Progress, levels and high scores carry over. Parts of it were first tried on the site as 2.0.0-beta.1 to beta.4.

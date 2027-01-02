@@ -60,6 +60,8 @@ export interface MoveEntry {
 }
 
 export interface TunnelConfig {
+  /** Set by Swim mode, never in the file: see `SwimConfig.block`. */
+  block?: number;
   /** Game pixels shown across the screen: larger is more zoomed out. */
   view: number;
   worldHeight: number;
@@ -176,6 +178,8 @@ export interface SwimConfig {
   /** Speed of one stroke, of holding the swim side, and of a plain dive. */
   stroke: number;
   hold: number;
+  /** Sinking speed while the dive side stays held after a dive. */
+  sink: number;
   dive: number;
   /** Multiplier on the speeds of dives that follow a pattern: with no gravity they would otherwise overshoot. */
   pattern: number;
@@ -183,8 +187,22 @@ export interface SwimConfig {
   rebound: number;
   /** Share of a current's push that is felt; there is no gravity to work against, so it goes further. */
   current: number;
+  /** In tunnels, share of the tunnel's own rise and fall that the water gives for free, and the most it gives per step. */
+  carry: number;
+  carryMax: number;
+  /** Within this many pixels of rock the water pushes back, this much per step at the rock itself. */
+  cushion: number;
+  cushionPush: number;
   /** Multiplier on the clear corridor. */
   gap: number;
+  /** Multipliers on how fast the map goes by and on the distance between obstacles. */
+  speed: number;
+  spacing: number;
+  /** In tunnels, chance that an obstacle bars the middle and not the edge, so drifting along is not enough. */
+  block: number;
+  /** Fewest lives on any map, and the points that win one back. 0 turns winning back off. */
+  lives: number;
+  heart: number;
   /** Added to every tunnel map's move table in this mode. */
   moves: MoveEntry[];
 }
