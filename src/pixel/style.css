@@ -93,3 +93,31 @@ svg.px { display: block; shape-rendering: crispEdges; }
 @media (prefers-reduced-motion: reduce) { .bump, .blink { animation: none; } }
 
 .dives .nes-btn { font-size: 9px; padding: 8px 4px; }
+
+/* the two halves: cool open water, and a hot arcade */
+.ui[data-half=arcade] .screen { background-color: #2a0f2e; background-image: radial-gradient(#6b2459 1.5px, transparent 1.5px); }
+.ui[data-half=swim] .screen { background-color: #06303f; background-image: radial-gradient(#11617a 1.5px, transparent 1.5px); }
+.ui[data-half=arcade] .small { color: #e3b3d6; }
+.ui[data-half=swim] .small { color: #a9dbe6; }
+.ui .small.gold, .ui .small .gold { color: #f7d51d; }
+.ui[data-half=arcade] :is(.nes-container.is-dark, .tile, .mapbtn, .up) { background: #190819; }
+.ui[data-half=swim] :is(.nes-container.is-dark, .tile, .mapbtn, .up) { background: #041d29; }
+.half {
+  flex: 1; min-height: 176px; margin: 0 4px; padding: 14px; font: inherit; color: #fff; cursor: pointer; border: 4px solid #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
+}
+.half .name { font-size: 22px; text-shadow: 3px 3px 0 #05081a; }
+.half .small { color: #fff; }
+.half .foot { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.half .tag { background: #f7d51d; color: #212529; padding: 1px 6px; }
+.half.swim { background: linear-gradient(#1c8ca8 0 34%, #146e8d 34% 67%, #0c4f70 67%); }
+.half.arcade { background: linear-gradient(#b5356f 0 34%, #8d2568 34% 67%, #62195a 67%); }
+.half:hover { filter: brightness(1.12); }
+.half:focus-visible { outline: 4px solid #f7d51d; }
+.up { display: flex; gap: 12px; align-items: center; border: 3px solid rgba(255, 255, 255, .25); padding: 10px; }
+.up.on { border-color: #92cc41; }
+.up .name { font-size: 11px; }
+.up .nes-btn { flex: none; width: 62px; font-size: 10px; }
+.pips { display: flex; gap: 5px; }
+.pips i { width: 14px; height: 8px; background: rgba(255, 255, 255, .2); }
+.pips i.on { background: #92cc41; }

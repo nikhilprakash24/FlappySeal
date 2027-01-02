@@ -526,7 +526,7 @@ function feelCard(): HTMLElement {
 
 function levellingCard(): HTMLElement {
   const p = ROSTER.progression;
-  const c = card('Levelling', 'levels never change speed, climb or hitboxes');
+  const c = card('Levelling', 'each level gives one upgrade point');
   c.append(
     knob('XP per point', '', p.xp as unknown as Bag, 'perPoint', 0, 10, 0.5),
     knob('XP per coin', '', p.xp as unknown as Bag, 'perCoin', 0, 10, 0.5),
@@ -535,9 +535,11 @@ function levellingCard(): HTMLElement {
     knob('XP per doubloon', '', p.xp as unknown as Bag, 'perDoubloon', 0, 100, 1),
     knob('XP for the first level-up', 'Later levels cost this times the level raised to the growth below.', p.curve as unknown as Bag, 'base', 5, 200, 1),
     knob('Growth', '1 is a straight line; higher makes late levels slower.', p.curve as unknown as Bag, 'growth', 1, 2.5, 0.05),
-    knob('Top level', '', p.curve as unknown as Bag, 'maxLevel', 2, 50, 1),
-    knob('Safe time per level (seconds)', 'Added to the safe time after a hit.', p.perks as unknown as Bag, 'mercySecondsPerLevel', 0, 0.2, 0.01),
-    knob('Dive recharge cut per level', 'Share taken off the recharge. It never drops below half.', p.perks as unknown as Bag, 'cooldownCutPerLevel', 0, 0.05, 0.005));
+    knob('Top level', '', p.curve as unknown as Bag, 'maxLevel', 2, 50, 1));
+  (['swim', 'arcade'] as Style[]).forEach((half) => p.upgrades[half].forEach((u) => {
+    const size = Math.abs(u.each);
+    c.append(knob(`${half === 'swim' ? 'Swim' : 'Arcade'}: ${u.name.toLowerCase()}`, `${u.text}. Strength of one rank; the wording does not follow.`, u as unknown as Bag, 'each', u.each < 0 ? -size * 2 : 0, u.each < 0 ? 0 : size * 2, size / 5));
+  }));
   return c;
 }
 

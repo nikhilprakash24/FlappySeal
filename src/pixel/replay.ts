@@ -8,11 +8,13 @@
 import { version } from '../../package.json';
 import { playableIds, ROSTER } from './animals';
 import { difficultyIds, LEVELS, mapIds, type Style } from './levels';
+import { upgradesOf, validBuild, type Build } from './upgrades';
 
 export interface RunRecord {
   seed: number; animal: string; map: string; difficulty: string;
-  /** Animal level, which sets the perks. */
+  /** Animal level, and the upgrades it had. */
   level: number;
+  build: Build;
   /** Which of the animal's dives: 0, or 1 for the second. */
   dive: number;
   /** Arcade or Swim. */
@@ -24,7 +26,7 @@ export interface RunRecord {
   steps: number; score: number;
 }
 
-const FORMAT = 3;
+const FORMAT = 4;
 const MAX_STEPS = 60 * 60 * 30;
 const MAX_CODE = 24000;
 
@@ -40,7 +42,7 @@ export function encodeRun(run: RunRecord): string {
   const int = (n: number): void => { while (n > 127) { out.push((n % 128) | 128); n = Math.floor(n / 128); } out.push(n); };
   u32(fingerprint());
   u32(run.seed);
-  for (const n of [mapIds().indexOf(run.map), playableIds().indexOf(run.animal), difficultyIds().indexOf(run.difficulty), run.level, run.dive, run.style === 'swim' ? 1 : 0, run.height, run.steps, run.score, run.taps.length]) int(n);
+  for (const n of [mapIds().indexOf(run.map), playableIds().indexOf(run.animal), difficultyIds().indexOf(run.difficulty), run.level, run.dive, run.style === 'swim' ? 1 : 0, ...upgradesOf(run.style).map((_, i) => run.build[i] ?? 0), run.height, run.steps, run.score, run.taps.length]) int(n);
   let last = 0;
   for (const [step, kind] of run.taps) { int((step - last) * 3 + kind); last = step; }
   return btoa(out.map((b) => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -69,16 +71,17 @@ export function decodeRun(code: string): RunRecord | 'damaged' | 'version' {
   const difficulty = difficultyIds()[int()];
   const level = int();
   const dive = int();
-  const swim = int();
+  const style: Style = int() === 1 ? 'swim' : 'arcade';
+  const build = upgradesOf(style).map(() => int());
   const height = int();
   const steps = int();
   const score = int();
   const count = int();
-  if (bad || !map || !animal || !difficulty || level < 1 || level > ROSTER.progression.curve.maxLevel || dive > 1 || swim > 1 || height < 100 || height > 400
+  if (bad || !map || !animal || !difficulty || level < 1 || level > ROSTER.progression.curve.maxLevel || dive > 1 || !validBuild(style, build, level) || height < 100 || height > 400
     || steps > MAX_STEPS || count < 1 || count > bytes.length) return 'damaged';
   const taps: [number, number][] = [];
   let step = 0;
   for (let i = 0; i < count; i++) { const n = int(); step += Math.floor(n / 3); taps.push([step, n % 3]); }
   if (bad || at !== bytes.length || taps[0][0] !== 0 || step > steps) return 'damaged';
-  return { seed, animal, map, difficulty, level, dive, style: swim ? 'swim' : 'arcade', height, taps, steps, score };
+  return { seed, animal, map, difficulty, level, dive, style, build, height, taps, steps, score };
 }

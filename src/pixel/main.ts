@@ -14,7 +14,8 @@ import { diveSvg as drawDive } from './dive';
 import { applyRun, chosenDive, diveOf, fillGoals, fits, goalNeed, goalText, goalWhere, goalXp, loadExtras, newGoal, possible, progress, secondOpen, skillForRun, skillNeed, writeExtras, type Goal, type RunCounts } from './goals';
 import { livesFor, botStep, Game, type Haul, renderGallery, renderThumb, VIEW_W } from './game';
 import { difficultyIds, levelProblems, LEVELS, mapIds, usingOverride, type Style } from './levels';
-import { awardRun, isUnlocked, levelFor, loadSave, perksAt, unlockGoal, writeSave } from './progress';
+import { awardRun, isUnlocked, levelFor, loadSave, totalLevels, unlockGoal, writeSave } from './progress';
+import { buildOf, buy, costOf, keepBuild, loadUpgrades, nextCost, noBuild, pointsAt, pointsLeft, rankAt, upgradesOf, type Build } from './upgrades';
 import { schedule, Sound, SOUNDS } from './sound';
 import { decodeRun, encodeRun, type RunRecord } from './replay';
 
@@ -33,29 +34,33 @@ const SITE = 'https://nikhilprakash24.github.io/FlappySeal/';
 const linkTo = (run: RunRecord): string => `${location.hostname === 'localhost' ? location.href.split('#')[0] : `${SITE}v${version}/`}#run=${encodeRun(run)}`;
 
 /** What a run is for. A free run uses the menu's choices; the others fix everything, so runs can be compared. */
-interface Setup { kind: 'free' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; dive: number; style: Style; seed?: number; height?: number; ghost?: RunRecord }
+interface Setup { kind: 'free' | 'daily' | 'race' | 'replay'; animal: AnimalId; map: string; difficulty: string; level: number; dive: number; style: Style; build: Build; seed?: number; height?: number; ghost?: RunRecord }
 interface DailyBest { number: number; score: number; code: string; style?: Style }
 
 const SOUND_KEY = 'flappyseal_px_sound';
 const sound = new Sound(read(SOUND_KEY) !== 'off');
 const savedRuns = (): unknown[] => { try { return JSON.parse(read(RUNS_KEY) ?? '[]') as unknown[]; } catch { return []; } };
 
+/** Each half remembers its own choices. Swim falls back to what version 1 had, when both shared them. */
+const recall = (key: string, style: Style): string | null => (style === 'swim' ? read(`${key}_swim`) : null) ?? read(key);
+const keep = (key: string, style: Style, value: string): void => write(style === 'swim' ? `${key}_swim` : key, value);
+
 /** The last map chosen. New players start on a map with three lives; anyone with a score keeps the old default. */
-function firstMap(): string {
-  const saved = read(KEY.map) ?? '';
+function firstMap(style: Style): string {
+  const saved = recall(KEY.map, style) ?? '';
   if (mapIds().includes(saved)) return saved;
   const map = !Number(read(KEY.best)) && mapIds().includes('trench') ? 'trench' : mapIds()[0];
-  write(KEY.map, map);
+  keep(KEY.map, style, map);
   return map;
 }
 
 const state = {
-  screen: 'menu' as 'menu' | 'maps' | 'animals' | 'goals' | 'daily' | 'sent' | 'play' | 'over',
-  animal: (playableIds().includes(read(KEY.animal) ?? '') ? read(KEY.animal) : 'seal') as AnimalId,
+  screen: 'home' as 'home' | 'upgrades' | 'menu' | 'maps' | 'animals' | 'goals' | 'daily' | 'sent' | 'play' | 'over',
+  animal: 'seal' as AnimalId,
   /** The animal whose card is open: it can be one that is still locked. */
   looking: 'seal' as AnimalId,
-  map: firstMap(),
-  difficulty: difficultyIds().includes(read(KEY.difficulty) ?? '') ? read(KEY.difficulty)! : 'normal',
+  map: mapIds()[0],
+  difficulty: 'normal',
   style: (read(KEY.style) === 'arcade' ? 'arcade' : 'swim') as Style,
   /** High scores are kept apart: the two modes score at different rates. */
   bests: { arcade: Number(read(KEY.best)) || 0, swim: Number(read(KEY.bestSwim)) || 0 },
@@ -88,16 +93,46 @@ const state = {
   gained: { gained: 0, from: 1, to: 1 },
   fresh: [] as AnimalId[],
 };
-const save = loadSave();
-const unlocked = (id: AnimalId): boolean => isUnlocked(id, state.top, save);
-if (!unlocked(state.animal)) state.animal = 'seal';
-state.looking = state.animal;
-const extras = loadExtras();
+/** Swim and Arcade are two halves with their own levels, goals, upgrades and choices. */
+const HALVES: Style[] = ['swim', 'arcade'];
+const saves = { swim: loadSave('swim'), arcade: loadSave('arcade') };
+const extrasOf = { swim: loadExtras('swim'), arcade: loadExtras('arcade') };
+writeSave(saves.swim, 'swim');      // from here on the halves go their own way
+writeExtras(extrasOf.swim, 'swim');
+const upgrades = loadUpgrades();
+/** Those of the half that is open. `openHalf` switches them. */
+let save = saves[state.style];
+let extras = extrasOf[state.style];
+/** An animal opened in one half is open in both. */
+const unlocked = (id: AnimalId): boolean => HALVES.some((h) => isUnlocked(id, state.top, saves[h]));
+const unlockNeeds = (id: AnimalId): ReturnType<typeof unlockGoal> => unlockGoal(id, state.top, totalLevels(saves.swim) > totalLevels(saves.arcade) ? saves.swim : saves.arcade);
 const openAnimals = (): AnimalId[] => playableIds().filter(unlocked);
-if (extras.goals.length < 3) { fillGoals(extras, openAnimals(), save.xp, Math.random); writeExtras(extras); }
 
-const levelNow = (id: AnimalId): number => levelFor(save.xp[id] ?? 0).level;
-const freeSetup = (): Setup => ({ kind: 'free', animal: state.animal, map: state.map, difficulty: state.difficulty, level: levelNow(state.animal), dive: chosenDive(extras, state.animal), style: state.style });
+function choicesOf(half: Style): { animal: AnimalId; map: string; difficulty: string } {
+  const id = recall(KEY.animal, half) ?? '';
+  const d = recall(KEY.difficulty, half) ?? '';
+  return { animal: playableIds().includes(id) && unlocked(id) ? id : 'seal', map: firstMap(half), difficulty: difficultyIds().includes(d) ? d : 'normal' };
+}
+function openHalf(half: Style): void {
+  state.style = half;
+  write(KEY.style, half);
+  save = saves[half];
+  extras = extrasOf[half];
+  Object.assign(state, choicesOf(half));
+  state.looking = state.animal;
+  if (extras.goals.length < 3) { fillGoals(extras, openAnimals(), save.xp, Math.random); writeExtras(extras, half); }
+}
+openHalf(state.style);
+
+const levelNow = (id: AnimalId, half: Style = state.style): number => levelFor(saves[half].xp[id] ?? 0).level;
+const buildNow = (id: AnimalId, half: Style = state.style): Build => buildOf(upgrades, half, id, levelNow(id, half));
+/** Points an animal has left that could buy something now. */
+const spendable = (id: AnimalId, half: Style = state.style): number => {
+  const build = buildNow(id, half);
+  const left = pointsLeft(half, build, levelNow(id, half));
+  return upgradesOf(half).some((_, i) => nextCost(half, build, i) > 0 && nextCost(half, build, i) <= left) ? left : 0;
+};
+const freeSetup = (): Setup => ({ kind: 'free', animal: state.animal, map: state.map, difficulty: state.difficulty, level: levelNow(state.animal), build: buildNow(state.animal), dive: chosenDive(extras, state.animal), style: state.style });
 /** The run on screen now, or the last one. */
 let now: Setup = freeSetup();
 
@@ -124,7 +159,7 @@ function diveSvg(id: AnimalId, which: number): string {
 
 const levelBar = (id: AnimalId): string => {
   const l = levelFor(save.xp[id] ?? 0);
-  return `<div class="hbox lvl"><span class="gold">LV ${l.level}</span><progress class="nes-progress is-success grow" value="${l.need ? l.into : 1}" max="${l.need || 1}"></progress><span class="small">${l.need ? `${l.into}/${l.need}` : 'MAX'}</span></div>`;
+  return `<div class="hbox" style="justify-content:space-between"><span class="small" style="color:${rankAt(l.level).trail}">${rankAt(l.level).name}</span>${spendable(id) ? `<span class="small gold">${spendable(id)} TO SPEND</span>` : ''}</div><div class="hbox lvl"><span class="gold">LV ${l.level}</span><progress class="nes-progress is-success grow" value="${l.need ? l.into : 1}" max="${l.need || 1}"></progress><span class="small">${l.need ? `${l.into}/${l.need}` : 'MAX'}</span></div>`;
 };
 
 const app = document.getElementById('app')!;
@@ -221,10 +256,10 @@ function boot(): void {
       state.skill = mine && !hadSecond ? skillForRun(run0) : 0;
       if (state.skill) extras.skill[now.animal] = (extras.skill[now.animal] ?? 0) + state.skill;
       state.opened = !hadSecond && secondOpen(extras, now.animal);
-      writeExtras(extras);
+      writeExtras(extras, state.style);
       const goalXpTotal = state.moved.reduce((sum, m) => sum + (m.done ? goalXp(m.goal) : 0), 0);
       state.gained = !mine ? { gained: 0, from: 1, to: 1 } : awardRun(save, now.animal, { score: n, coins, grottoes, difficulty: now.difficulty, portals: state.haul.portals, doubloons: state.haul.doubloons }, goalXpTotal);
-      writeSave(save);
+      writeSave(save, state.style);
       state.fresh = playableIds().filter((id) => unlocked(id) && !before.includes(id));
       if (state.newBest) sound.play('record'); else if (state.gained.to > state.gained.from || state.opened) sound.play('level');
       state.screen = 'over';
@@ -289,11 +324,12 @@ function boot(): void {
     measure();
     game.resize(H, now.map);
     state.grottoes = 0;
-    const perks = perksAt(now.level);
-    if (now.kind === 'replay') game.replay(now.ghost!, perks);
+    if (now.kind !== 'replay' && now.style !== state.style) openHalf(now.style);      // what it earns belongs to its own half
+    game.trail = rankAt(now.level).trail;
+    if (now.kind === 'replay') game.replay(now.ghost!);
     else {
-      game.start(now.animal, now.map, now.difficulty, now.seed, true, perks, now.dive, now.style);
-      if (now.ghost) game.race(now.ghost, perks);
+      game.start(now.animal, now.map, now.difficulty, now.seed, true, now.build, now.dive, now.style);
+      if (now.ghost) game.race(now.ghost);
     }
     applyLayout();
     render();
@@ -302,7 +338,7 @@ function boot(): void {
   const raceSetup = (run: RunRecord): Setup => ({ ...run, kind: 'race', ghost: run });
   const watchSetup = (run: RunRecord): Setup => ({ ...run, kind: 'replay', ghost: run });
   /** Where watching a replay goes back to. */
-  let after: typeof state.screen = 'menu';
+  let after: typeof state.screen = 'home';
   let finished: Setup = now;
 
   /** Hands a link to the phone's share sheet or the clipboard; if both refuse, shows it to copy by hand. */
@@ -333,22 +369,55 @@ function boot(): void {
   const runCard = (map: string, id: AnimalId, difficulty: string, style: Style): string => `<div class="nes-container is-dark vbox card center" style="gap:14px"><img class="wide" src="${thumb(map)}" alt=""><p class="small center">${where(map, difficulty)} &middot; ${style.toUpperCase()}</p>${animalSvg(id, 6)}<p class="small">${esc(animal(id).name)}</p></div>`;
 
   const screens = {
+    home: (): string => `<div class="screen home">${soundButton()}
+      <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small" style="opacity:.7">V${version}</p>${customTuning() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
+      ${HALVES.map((h) => {
+        const { animal: who } = choicesOf(h);
+        const points = spendable(who, h);
+        return `<button class="half ${h}" data-act="half" data-id="${h}" aria-label="Play ${h}">
+          <span class="art">${animalSvg(who, 6)}</span>
+          <span class="name">${h.toUpperCase()}</span>
+          <span class="small">${h === 'swim' ? 'FLOAT, DIVE AND RIDE THE CURRENTS' : 'QUICK TAPS AGAINST GRAVITY'}</span>
+          <span class="small foot"><span class="gold">BEST ${pad(state.bests[h])}</span><span>LV ${levelNow(who, h)} ${rankAt(levelNow(who, h)).name}</span>${points ? `<span class="tag">${points} TO SPEND</span>` : ''}</span>
+        </button>`;
+      }).join('')}
+      <div class="stack"><button class="nes-btn is-warning" data-act="daily">DAILY CAVE</button></div>
+    </div>`,
+
     menu: (): string => `<div class="screen">${soundButton()}
-      <div class="vbox center" style="margin-top:10px;gap:10px"><h1>FLAPPY<br>SEAL</h1><p class="small">MASTER THE DEPTHS</p><p class="small" style="opacity:.6">V${version}</p></div>
-      <div class="vbox center" style="gap:8px;min-height:104px;justify-content:center">${animalSvg(state.animal, 7)}<p class="gold">HI-SCORE ${pad(state.best)}</p><p class="small">${animal(state.animal).name} &middot; LV ${levelFor(save.xp[state.animal] ?? 0).level}</p>${state.bank > 0 ? `<p class="small">COINS ${state.bank}</p>` : ''}${usingOverride() || usingAnimalOverride() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
-      <div class="grow"></div>
+      <div class="hbox" style="gap:14px"><button class="nes-btn" aria-label="Back" data-act="home" style="padding:8px 10px">&lt;</button><h2 style="font-size:22px">${state.style.toUpperCase()}</h2></div>
+      <div class="vbox center" style="gap:10px;min-height:120px;justify-content:center;flex:1">${animalSvg(state.animal, 9)}<p class="gold">HI-SCORE ${pad(state.best)}</p><p class="small">${animal(state.animal).name}</p>${customTuning() ? '<p class="small" style="color:#e76e55">CUSTOM TUNING ACTIVE</p>' : ''}</div>
+      <div class="vbox" style="gap:8px;padding:0 4px">${levelBar(state.animal)}</div>
       <div class="stack">
         <button class="mapbtn" data-act="maps" aria-label="Choose map"><img src="${thumb(state.map)}" alt=""><span><span class="small">MAP</span><br>${esc(LEVELS.maps[state.map].name)}</span><span class="gold">&gt;</span></button>
-        <div class="trio" style="grid-template-columns:1fr 1fr">${(['swim', 'arcade'] as Style[]).map((s) => `<button class="nes-btn ${state.style === s ? 'is-success' : ''}" data-act="style" data-id="${s}" aria-pressed="${state.style === s}">${s.toUpperCase()}</button>`).join('')}</div>
-        <p class="small center">${state.style === 'swim' ? 'RELAXED. HOLD TO RISE OR DIVE' : 'QUICK TAPS AGAINST GRAVITY'}</p>
-        <div class="vbox" style="gap:6px">
-          <p class="small">DIFFICULTY</p>
-          <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${esc(d)}">${esc(LEVELS.difficulties[d].name)}</button>`).join('')}</div>
-        </div>
+        <div class="trio">${difficultyIds().map((d) => `<button class="nes-btn ${state.difficulty === d ? 'is-warning' : ''}" data-act="difficulty" data-id="${esc(d)}" aria-pressed="${state.difficulty === d}">${esc(LEVELS.difficulties[d].name)}</button>`).join('')}</div>
         <button class="nes-btn is-primary lg" data-act="play">PLAY</button>
-        <div class="trio"><button class="nes-btn is-success" data-act="daily">DAILY</button><button class="nes-btn is-warning" data-act="goals">GOALS</button><button class="nes-btn is-warning" data-act="animals">ANIMALS</button></div>
+        <div class="trio"><button class="nes-btn" data-act="animals">ANIMALS</button><button class="nes-btn ${spendable(state.animal) ? 'is-success' : ''}" data-act="upgrades" data-id="${state.animal}">UPGRADE</button><button class="nes-btn" data-act="goals">GOALS</button></div>
       </div>
     </div>`,
+
+    upgrades: (): string => {
+      const id = state.looking;
+      const half = state.style;
+      const level = levelNow(id);
+      const build = buildNow(id);
+      const left = pointsLeft(half, build, level);
+      const still = [animal(id).dive, animal(id).second].every((d) => !d || d.cooldown === 0);
+      return `<div class="screen">
+        ${heading(`UPGRADES`)}
+        <div class="nes-container is-dark card hbox" style="gap:12px">${animalSvg(id, 4)}<div class="vbox grow" style="gap:8px"><span class="name">${animal(id).name}</span>${levelBar(id)}</div></div>
+        <p class="center ${left ? 'gold' : 'small'}">${left ? `${left} POINT${left > 1 ? 'S' : ''} TO SPEND` : pointsAt(level) ? 'ALL SPENT. LEVEL UP FOR MORE' : 'REACH LEVEL 2 FOR YOUR FIRST POINT'}</p>
+        <div class="vbox" style="gap:8px;padding:0 4px">${upgradesOf(half).map((u, i) => {
+          const cost = nextCost(half, build, i);
+          const none = u.effect === 'cooldownScale' && still;
+          return `<div class="up ${build[i] ? 'on' : ''}"><div class="vbox grow" style="gap:5px"><span class="name">${u.name}</span><span class="small">${none ? 'NO USE HERE: THIS ANIMAL\'S DIVES NEVER RECHARGE' : u.text}</span><span class="pips" role="img" aria-label="Rank ${build[i]} of ${u.cost.length}">${u.cost.map((_, n) => `<i class="${n < build[i] ? 'on' : ''}"></i>`).join('')}</span></div>
+            <button class="nes-btn ${cost && cost <= left && !none ? 'is-success' : 'is-disabled'}" ${cost && cost <= left && !none ? '' : 'disabled'} data-act="buy" data-id="${i}" aria-label="Buy ${u.name}">${cost ? `${cost} PT` : 'MAX'}</button></div>`;
+        }).join('')}</div>
+        <p class="small center">THESE WORK IN ${half.toUpperCase()} ONLY. THE DAILY CAVE IS SWUM WITHOUT UPGRADES.</p>
+        <div class="grow"></div>
+        <div class="stack"><button class="nes-btn is-primary lg" data-act="play">PLAY</button>${costOf(half, build) ? '<button class="nes-btn" data-act="refund">TAKE ALL POINTS BACK</button>' : ''}</div>
+      </div>`;
+    },
 
     daily: (): string => {
       const d = dailyFor(new Date());
@@ -368,10 +437,10 @@ function boot(): void {
     sent: (): string => {
       const run = state.sent;
       if (!run || typeof run === 'string') {
-        return `<div class="screen">${heading('RUN LINK')}<div class="nes-container is-dark card"><p class="small">${run === 'version' ? `THIS RUN WAS MADE WITH OTHER SETTINGS OR ANOTHER VERSION, SO IT CANNOT BE PLAYED HERE.${customTuning() ? ' RESET YOUR CUSTOM TUNING AND TRY AGAIN.' : ''}` : 'THIS LINK IS INCOMPLETE. ASK FOR IT AGAIN.'}</p></div><div class="stack"><button class="nes-btn is-primary lg" data-act="menu">MENU</button></div></div>`;
+        return `<div class="screen">${heading('RUN LINK')}<div class="nes-container is-dark card"><p class="small">${run === 'version' ? `THIS RUN WAS MADE WITH OTHER SETTINGS OR ANOTHER VERSION, SO IT CANNOT BE PLAYED HERE.${customTuning() ? ' RESET YOUR CUSTOM TUNING AND TRY AGAIN.' : ''}` : 'THIS LINK IS INCOMPLETE. ASK FOR IT AGAIN.'}</p></div><div class="stack"><button class="nes-btn is-primary lg" data-act="home">MENU</button></div></div>`;
       }
       return `<div class="screen">
-        ${heading('RACE<br>THIS RUN')}
+        ${heading('RACE<br>THIS RUN').replace('data-act="menu"', 'data-act="home"')}
         ${runCard(run.map, run.animal, run.difficulty, run.style)}
         <div class="vbox center" style="gap:8px"><p class="small">SCORE TO BEAT</p><div class="score" style="font-size:44px">${pad(run.score)}</div></div>
         <div class="grow"></div>
@@ -403,7 +472,7 @@ function boot(): void {
       const id = state.looking;
       const a = animal(id);
       const open = unlocked(id);
-      const goal = unlockGoal(id, state.top, save);
+      const goal = unlockNeeds(id);
       const stats = a.stats ?? { weight: 100, power: 100, agility: 100 };
       return `<div class="screen">
       <div class="hbox" style="gap:14px;padding:0 4px"><button class="nes-btn" aria-label="Back" data-act="menu" style="padding:8px 10px">&lt;</button><h2>CHOOSE<br>YOUR ANIMAL</h2></div>
@@ -421,7 +490,7 @@ function boot(): void {
         </div>
       </div>
       <div class="grow"></div>
-      <div class="stack"><button class="nes-btn ${open ? 'is-primary' : 'is-disabled'} lg" ${open ? 'data-act="play"' : 'disabled'}>${open ? 'PLAY' : 'LOCKED'}</button></div>
+      <div class="stack">${open ? `<button class="nes-btn ${spendable(id) ? 'is-success' : ''}" data-act="upgrades" data-id="${id}">UPGRADES</button>` : ''}<button class="nes-btn ${open ? 'is-primary' : 'is-disabled'} lg" ${open ? 'data-act="play"' : 'disabled'}>${open ? 'PLAY' : 'LOCKED'}</button></div>
     </div>`;
     },
 
@@ -432,7 +501,7 @@ function boot(): void {
       </div>
       <div class="vbox center" style="margin-top:-14px;gap:4px"><div class="score" data-score>${pad(state.score)}</div>
         <div class="hbox shadow" style="gap:10px;font-size:10px">
-          ${livesFor(now.map, now.style) > 1 ? `<span style="color:#ff6b6b">${'&#9829;'.repeat(game.livesLeft())}<span style="opacity:.3">${'&#9829;'.repeat(Math.max(0, livesFor(now.map, now.style) - game.livesLeft()))}</span></span>` : ''}
+          ${game.livesFull() > 1 ? `<span style="color:#ff6b6b">${'&#9829;'.repeat(game.livesLeft())}<span style="opacity:.3">${'&#9829;'.repeat(Math.max(0, game.livesFull() - game.livesLeft()))}</span></span>` : ''}
           <span class="gold">&#9679; <span data-coins>${state.coins}</span></span>
         </div>
       </div>
@@ -454,7 +523,7 @@ function boot(): void {
           <div class="stack"><button class="nes-btn is-primary lg" data-act="again">WATCH AGAIN</button><button class="nes-btn" data-act="leave">BACK</button></div></div>`;
       }
       const next = playableIds().find((id) => !unlocked(id));
-      const goal = next ? unlockGoal(next, state.top, save) : null;
+      const goal = next ? unlockNeeds(next) : null;
       const g = state.gained;
       return `<div class="screen">
       <div class="vbox center" style="gap:8px"><h1 style="font-size:24px;text-shadow:4px 4px 0 #e76e55">GAME OVER</h1><p class="small">${esc(LEVELS.maps[now.map].name)} · ${esc(LEVELS.difficulties[now.difficulty].name)} · ${now.style.toUpperCase()} · RUN ${state.seed}</p></div>
@@ -468,7 +537,8 @@ function boot(): void {
       <div class="nes-container is-dark vbox card" style="gap:8px">
         <div class="hbox" style="justify-content:space-between"><span class="small">${animal(now.animal).name}</span><span class="small gold">${unlocked(now.animal) ? `+${g.gained} XP` : 'ON LOAN'}</span></div>
         ${unlocked(now.animal) ? levelBar(now.animal) : '<p class="small">UNLOCK THIS ANIMAL TO EARN XP WITH IT</p>'}
-        ${g.to > g.from ? `<p class="gold center blink">LEVEL UP! ${g.from} &gt; ${g.to}</p>` : ''}
+        ${g.to > g.from ? `<p class="gold center blink">LEVEL UP! ${g.from} &gt; ${g.to}</p>${rankAt(g.to).name !== rankAt(g.from).name ? `<p class="small center" style="color:${rankAt(g.to).trail}">YOU ARE NOW A ${rankAt(g.to).name}</p>` : ''}` : ''}
+        ${unlocked(now.animal) && spendable(now.animal) ? `<button class="nes-btn is-warning" data-act="upgrades" data-id="${now.animal}">SPEND ${spendable(now.animal)} POINT${spendable(now.animal) > 1 ? 'S' : ''}</button>` : ''}
         ${state.moved.map(({ goal, done }) => `<div class="hbox" style="justify-content:space-between;gap:10px"><span class="small ${done ? 'gold' : ''}">${done ? 'GOAL! ' : ''}${goalText(goal)}</span><span class="small ${done ? 'gold' : ''}" style="white-space:nowrap">${done ? `+${goalXp(goal)} XP` : `${goal.have}/${goalNeed(goal)}`}</span></div>`).join('')}
         ${state.opened ? `<p class="gold center blink">SECOND DIVE OPEN: ${diveOf(now.animal, 1).name}!</p>` : state.skill ? `<div class="hbox" style="justify-content:space-between"><span class="small">DIVE SKILL +${state.skill}</span><span class="small">${extras.skill[now.animal]}/${skillNeed()}</span></div>` : ''}
         ${state.fresh.map((id) => `<div class="hbox center" style="gap:10px;justify-content:center">${animalSvg(id, 2)}<span class="gold" style="font-size:10px">${animal(id).name} UNLOCKED!</span></div>`).join('')}
@@ -492,14 +562,19 @@ function boot(): void {
     },
   };
 
+  let shown = '';
   function render(): void {
+    ui.dataset.half = state.screen === 'home' ? '' : state.screen === 'sent' ? '' : playing() ? now.style : state.style;
+    const before = ui.firstElementChild?.scrollTop ?? 0;
     ui.innerHTML = screens[state.screen]();
+    if (shown === state.screen && ui.firstElementChild) ui.firstElementChild.scrollTop = before;      // a tap in a long list must not jump to its top
+    shown = state.screen;
   }
 
   const act = (name: string, id?: string): void => {
     sound.play('button');
     if (name === 'play') return play(freeSetup());
-    if (name === 'again') return play(now.kind === 'free' ? { ...freeSetup(), animal: now.animal, map: now.map, difficulty: now.difficulty, style: now.style, level: levelNow(now.animal), dive: chosenDive(extras, now.animal) } : now.kind === 'daily' ? dailySetup() : now);
+    if (name === 'again') return play(now.kind === 'free' ? { ...freeSetup(), animal: now.animal, map: now.map, difficulty: now.difficulty, style: now.style, level: levelNow(now.animal), build: buildNow(now.animal), dive: chosenDive(extras, now.animal) } : now.kind === 'daily' ? dailySetup() : now);
     if (name === 'play-daily') return play(dailySetup());
     const sent = state.sent && typeof state.sent !== 'string' ? state.sent : null;
     if (name === 'race-sent' && sent) return play(raceSetup(sent));
@@ -510,21 +585,21 @@ function boot(): void {
     if (name === 'leave') { game.stop(); game.showHitboxes = false; game.pace = 1; now = finished; state.screen = after; if (after === 'over' && state.last) state.score = state.last.score; measure(); game.resize(H, playing() ? now.map : state.map); applyLayout(); }
     if (name === 'pace') game.pace = game.pace === 1 ? 2 : game.pace === 2 ? 4 : 1;
     if (name === 'boxes') game.showHitboxes = !game.showHitboxes;
-    if (name === 'swap') { const i = Number(id); extras.goals[i] = newGoal(extras, i, openAnimals(), save.xp, Math.random, '', extras.goals[i]); writeExtras(extras); }
+    if (name === 'swap') { const i = Number(id); extras.goals[i] = newGoal(extras, i, openAnimals(), save.xp, Math.random, '', extras.goals[i]); writeExtras(extras, state.style); }
     if (name === 'play-goal') {
       const g = extras.goals[Number(id)];
-      if (g.animal) { state.animal = g.animal; write(KEY.animal, g.animal); }
+      if (g.animal) { state.animal = g.animal; keep(KEY.animal, state.style, g.animal); }
       const map = g.map ?? (possible(g.kind, state.map) ? state.map : mapIds().find((m) => possible(g.kind, m))!);
       state.map = map;
-      write(KEY.map, map);
+      keep(KEY.map, state.style, map);
       return play(freeSetup());
     }
     if (name === 'dive') {
       state.dive = Number(id);
       const who = state.looking;
-      if (secondOpen(extras, who)) { extras.second = extras.second.filter((x) => x !== who); if (state.dive === 1) extras.second.push(who); writeExtras(extras); }
+      if (secondOpen(extras, who)) { extras.second = extras.second.filter((x) => x !== who); if (state.dive === 1) extras.second.push(who); writeExtras(extras, state.style); }
     }
-    if (name === 'daily') { state.screen = 'daily'; state.copied = ''; state.link = ''; }
+    if (name === 'daily') { openHalf(dailyFor(new Date()).style); measure(); game.resize(H, state.map); applyLayout(); state.screen = 'daily'; state.copied = ''; state.link = ''; }
     if (name === 'sound') { sound.on = !sound.on; write(SOUND_KEY, sound.on ? 'on' : 'off'); if (sound.on) sound.wake(); else sound.sleep(); }
     if (name === 'pause') game.setPaused(!game.isPaused());
     if (name === 'unfair' && !state.flagged) {
@@ -533,15 +608,23 @@ function boot(): void {
       const runs = savedRuns() as { unfair: boolean }[];
       if (runs.length) { runs[runs.length - 1].unfair = true; write(RUNS_KEY, JSON.stringify(runs)); }
     }
-    if (name === 'menu' || name === 'animals' || name === 'maps' || name === 'goals') {
+    if (name === 'home' || name === 'menu' || name === 'animals' || name === 'maps' || name === 'goals') {
       game.stop(); state.screen = name; state.looking = state.animal; state.dive = chosenDive(extras, state.animal);
       if (location.hash.startsWith('#run=')) history.replaceState(null, '', location.pathname + location.search);
       measure(); game.resize(H, state.map); applyLayout();
     }
-    if (name === 'map' && id) { state.map = id; write(KEY.map, id); state.screen = 'menu'; measure(); game.resize(H, id); applyLayout(); }
-    if (name === 'style' && id) { state.style = id === 'swim' ? 'swim' : 'arcade'; write(KEY.style, state.style); }
-    if (name === 'difficulty' && id) { state.difficulty = id; write(KEY.difficulty, id); }
-    if (name === 'look' && id) { state.looking = id; state.dive = chosenDive(extras, id); if (unlocked(id)) { state.animal = id; write(KEY.animal, id); } }
+    if (name === 'map' && id) { state.map = id; keep(KEY.map, state.style, id); state.screen = 'menu'; measure(); game.resize(H, id); applyLayout(); }
+    if (name === 'half' && id) { openHalf(id === 'arcade' ? 'arcade' : 'swim'); state.dive = chosenDive(extras, state.animal); state.screen = 'menu'; measure(); game.resize(H, state.map); applyLayout(); }
+    if (name === 'upgrades') { game.stop(); state.screen = 'upgrades'; state.looking = id ?? state.looking; if (!unlocked(state.looking)) state.looking = state.animal; measure(); game.resize(H, state.map); applyLayout(); }
+    if (name === 'buy' || name === 'refund') {
+      const who = state.looking;
+      const level = levelNow(who);
+      const build = buildNow(who);
+      const next = name === 'refund' ? noBuild(state.style) : buy(state.style, build, level, Number(id));
+      if (next !== build) { keepBuild(upgrades, state.style, who, next); if (name === 'buy') sound.play('level'); }
+    }
+    if (name === 'difficulty' && id) { state.difficulty = id; keep(KEY.difficulty, state.style, id); }
+    if (name === 'look' && id) { state.looking = id; state.dive = chosenDive(extras, id); if (unlocked(id)) { state.animal = id; keep(KEY.animal, state.style, id); } }
     render();
   };
 
@@ -619,7 +702,7 @@ function boot(): void {
       if (['p', 'P', 'Escape'].includes(e.key)) act('pause');
     } else if ((e.key === 'Enter' || e.key === ' ') && !(e.target as HTMLElement).closest('button')) {
       e.preventDefault();
-      if (state.screen === 'over') act('again'); else if (state.screen === 'menu') act('play');
+      if (state.screen === 'over') act('again'); else if (state.screen === 'menu') act('play'); else if (state.screen === 'home') act('half', state.style);
     }
   });
 

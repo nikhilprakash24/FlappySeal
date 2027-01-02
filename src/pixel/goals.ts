@@ -11,7 +11,7 @@
 import { animal, playableIds, ROSTER, type AnimalId } from './animals';
 import type { DiveSpec } from './dive';
 import raw from './goals.json';
-import { LEVELS, mapIds } from './levels';
+import { LEVELS, mapIds, type Style } from './levels';
 
 export type GoalKind = keyof typeof raw.kinds;
 export const GOALS = raw as { perTier: number; xp: number[]; kinds: Record<GoalKind, { text: string; one?: string; need: number[]; oneRun?: boolean }> };
@@ -31,7 +31,7 @@ export interface Extras {
 /** What one run did, as far as goals care. */
 export type RunCounts = Record<GoalKind, number> & { animal: AnimalId; map: string };
 
-const KEY = 'flappyseal_px_extras';
+const keyOf = (style: Style): string => (style === 'swim' ? 'flappyseal_px_extras_swim' : 'flappyseal_px_extras');
 type Rnd = () => number;
 
 export const goalNeed = (g: Goal): number => GOALS.kinds[g.kind].need[g.tier];
@@ -51,10 +51,11 @@ function valid(g: Goal | undefined, slot: number): g is Goal {
     && (g.animal === undefined || playableIds().includes(g.animal)) && (g.map === undefined || (mapIds().includes(g.map) && possible(g.kind, g.map))));
 }
 
-export function loadExtras(): Extras {
+/** Each half has its own goals and second dives. Swim starts from what version 1 had. */
+export function loadExtras(style: Style = 'arcade'): Extras {
   const out: Extras = { v: 1, goals: [], done: 0, skill: {}, second: [] };
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Extras> | null;
+    const s = JSON.parse(localStorage.getItem(keyOf(style)) ?? localStorage.getItem(keyOf('arcade')) ?? 'null') as Partial<Extras> | null;
     if (s?.v !== 1) return out;
     if (count(s.done)) out.done = s.done;
     if (Array.isArray(s.goals) && s.goals.length === 3 && s.goals.every(valid)) out.goals = s.goals;
@@ -63,7 +64,7 @@ export function loadExtras(): Extras {
   } catch { /* no storage, or damaged: start fresh */ }
   return out;
 }
-export function writeExtras(e: Extras): void { try { localStorage.setItem(KEY, JSON.stringify(e)); } catch { /* storage unavailable */ } }
+export function writeExtras(e: Extras, style: Style = 'arcade'): void { try { localStorage.setItem(keyOf(style), JSON.stringify(e)); } catch { /* storage unavailable */ } }
 
 /**
  * A new goal for a place in the list. The animal goal avoids the animal with the most XP and the map goal

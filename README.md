@@ -3,7 +3,7 @@
 An underwater arcade game with two controls: the left side of the screen swims up, the right side
 dives. Every animal dives in its own way. Runs are generated, so no two are the same.
 
-**Version 1.3.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
+**Version 2.0.0.** What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 **[Play it](https://nikhilprakash24.github.io/FlappySeal/)** · [For testers](docs/PLAYTESTING.md)
 
@@ -20,9 +20,10 @@ npm run build        # the site, in dist/
 
 ## What is in it
 
-- Two ways to play, Swim (relaxed, the main one) and Arcade, on 13 maps: 8 tunnels and 5 open-water maps. Three difficulties.
+- Two halves, Swim (relaxed, the main one) and Arcade, each with its own levels, upgrades, goals and high score.
+- 13 maps: 8 tunnels and 5 open-water maps. Three difficulties.
 - 8 playable animals, each with its own dive and hitboxes, and 8 more planned.
-- Levelling: runs earn XP for the animal that swam them, and levels open more animals.
+- Levelling to 30: each level gives a point to spend on upgrades, and levels open more animals.
 - Hatches a dive breaks open, portals to seven areas, doubloons, and bricks to bump.
 - Currents on every map, and dives that ride them.
 - Three goals at a time, and a second dive to earn for every animal.
@@ -41,7 +42,7 @@ only; there are no accounts, no server and no tracking.
 | [Animals, dives, hitboxes](docs/ANIMALS_AND_DIVES.md) | Adding an animal |
 | [Doubloons, bricks, portals](docs/BONUSES.md) | Bonuses and the areas |
 | [Swim mode and currents](docs/SWIM_AND_CURRENTS.md) | The second way to play, and riding currents |
-| [Levelling](docs/PROGRESSION.md) | What is in the game, and the full design for later |
+| [Levelling](docs/PROGRESSION.md) | Levels, upgrades, goals and second dives |
 | [Tunnel generator](docs/TUNNEL_ALGORITHMS.md) | How tunnels are built and why they are always passable |
 | [Sound](docs/SOUND.md) | Every sound, and how to change one |
 | [Balance](docs/BALANCE.md) | How difficulty is measured, and how to read runs testers send |

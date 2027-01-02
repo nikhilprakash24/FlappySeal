@@ -2,12 +2,11 @@
 
 import { botStep, Game } from '../game';
 import type { Style } from '../levels';
-import { perksAt } from '../progress';
 import { decodeRun, type RunRecord } from '../replay';
 import { wayThrough } from './reach';
 import { HUMANS, humanPlayer } from './player';
 
-export interface Job { who: keyof typeof HUMANS | 'perfect'; animal: string; map: string; diff: string; dive?: number; style?: Style; seeds: number; from?: number; cap: number; seedList?: number[] }
+export interface Job { who: keyof typeof HUMANS | 'perfect'; animal: string; map: string; diff: string; dive?: number; build?: number[]; style?: Style; seeds: number; from?: number; cap: number; seedList?: number[] }
 export interface Played {
   seed: number; score: number; sec: number; hit: string; coins: number; diveCoins: number; hatches: number; portals: number; doubloons: number; bricks: number;
   /** Seconds between last changing area and the end, and whether the end came inside another area. */
@@ -28,7 +27,7 @@ export function simulate(j: Job): Played[] {
   return seeds.map((seed, n) => {
     let over = false;
     const g = make(() => { over = true; });
-    g.start(j.animal, j.map, j.diff, seed, false, undefined, j.dive ?? 0, j.style);
+    g.start(j.animal, j.map, j.diff, seed, false, j.build, j.dive ?? 0, j.style);
     const act = j.who === 'perfect' ? (): void => botStep(g) : humanPlayer(g, HUMANS[j.who], seed * 7 + 1 + n + (j.from ?? 0) * 31);
     let i = 0;
     let changed = -1e9;
@@ -50,7 +49,7 @@ export function simulate(j: Job): Played[] {
 export function study(run: RunRecord): object {
   let score = -1;
   const g = make(() => { score = g.debugState().score; });
-  g.replay(run, perksAt(run.level), false);
+  g.replay(run, false);
   const off: number[] = [];
   let end = 0;
   for (let i = 0; i < run.steps + 400 && score < 0; i++) {

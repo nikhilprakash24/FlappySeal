@@ -22,7 +22,8 @@ game. Every map, animal, difficulty and bonus works in both.
 
 If both are held, the one pressed last counts. Letting it go hands over to the other.
 
-Unlocks count the better of the two high scores. XP, goals and second dives are shared. Challenges,
+Unlocks count the better of the two high scores. Levels, upgrades, goals and second dives are kept apart
+([PROGRESSION.md](PROGRESSION.md)). Challenges,
 ghosts and replays carry the mode they were swum in. The daily cave is always Swim, so everyone's
 scores compare.
 

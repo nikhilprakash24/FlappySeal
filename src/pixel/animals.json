@@ -52,12 +52,35 @@
     "curve": {
       "base": 30,
       "growth": 1.4,
-      "maxLevel": 20
+      "maxLevel": 30
     },
-    "perks": {
-      "mercySecondsPerLevel": 0.03,
-      "cooldownCutPerLevel": 0.015
-    }
+    "upgrades": {
+      "swim": [
+        { "id": "glide", "name": "DEEP GLIDE", "text": "TUNNEL WATER GUIDES YOU ROUND BENDS AND OFF ROCK", "effect": "carry", "each": 0.15, "cost": [1, 2, 3] },
+        { "id": "wind", "name": "SECOND WIND", "text": "WIN HEARTS BACK SOONER", "effect": "wind", "each": 0.15, "cost": [1, 2, 3] },
+        { "id": "rider", "name": "CURRENT RIDER", "text": "+1 POINT FOR EVERY RIDE", "effect": "ride", "each": 1, "cost": [1, 2, 3] },
+        { "id": "net", "name": "COIN NET", "text": "REACH COINS FROM FURTHER AWAY", "effect": "reach", "each": 3, "cost": [1, 2, 3] },
+        { "id": "blubber", "name": "THICK BLUBBER", "text": "+0.5 S SAFE AFTER A HIT", "effect": "mercySeconds", "each": 0.5, "cost": [1, 2, 3] },
+        { "id": "heart", "name": "BIG HEART", "text": "ONE MORE HEART", "effect": "hearts", "each": 1, "cost": [3, 5] }
+      ],
+      "arcade": [
+        { "id": "feather", "name": "LIGHT BODY", "text": "FALL 6% MORE SLOWLY", "effect": "feather", "each": 0.06, "cost": [1, 2, 3] },
+        { "id": "quick", "name": "QUICK DIVE", "text": "DIVES RECHARGE 15% FASTER", "effect": "cooldownScale", "each": -0.15, "cost": [1, 2, 3] },
+        { "id": "fortune", "name": "TREASURE NOSE", "text": "+1 POINT FOR BRICKS AND DOUBLOONS", "effect": "fortune", "each": 1, "cost": [1, 2, 3] },
+        { "id": "net", "name": "COIN NET", "text": "REACH COINS FROM FURTHER AWAY", "effect": "reach", "each": 3, "cost": [1, 2, 3] },
+        { "id": "blubber", "name": "THICK BLUBBER", "text": "+0.5 S SAFE AFTER A HIT", "effect": "mercySeconds", "each": 0.5, "cost": [1, 2, 3] },
+        { "id": "heart", "name": "BIG HEART", "text": "ONE MORE HEART", "effect": "hearts", "each": 1, "cost": [3, 5] }
+      ]
+    },
+    "ranks": [
+      { "level": 1, "name": "PUP", "trail": "#ffffff" },
+      { "level": 5, "name": "DIVER", "trail": "#7df9ff" },
+      { "level": 10, "name": "HUNTER", "trail": "#92cc41" },
+      { "level": 15, "name": "CAPTAIN", "trail": "#f7d51d" },
+      { "level": 20, "name": "MASTER", "trail": "#ff8a5c" },
+      { "level": 25, "name": "LEGEND", "trail": "#ff7ad9" },
+      { "level": 30, "name": "RULER OF THE DEEP", "trail": "#c79bff" }
+    ]
   },
   "animals": {
     "seal": {

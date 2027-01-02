@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { animal, animalPhysics, animalProblems, playableIds, ROSTER } from '../animals';
 import { Dive, diveLength, diveTrace, type DiveSpec } from '../dive';
 import { bounds, pose, rockContact, touches } from '../hitbox';
-import { awardRun, isUnlocked, levelFor, loadSave, perksAt, totalLevels, writeSave, xpForRun, xpToNext } from '../progress';
+import { awardRun, isUnlocked, levelFor, loadSave, totalLevels, writeSave, xpForRun, xpToNext } from '../progress';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -97,8 +97,8 @@ describe('levelling', () => {
     expect(xpForRun({ ...run, difficulty: 'hard' })).toBe(98);
     expect(levelFor(0)).toEqual({ level: 1, into: 0, need: xpToNext(1) });
     expect(levelFor(xpToNext(1)).level).toBe(2);
-    expect(levelFor(1e9)).toEqual({ level: 20, into: 0, need: 0 });
-    for (let l = 1; l < 19; l++) expect(xpToNext(l + 1)).toBeGreaterThan(xpToNext(l));
+    expect(levelFor(1e9)).toEqual({ level: 30, into: 0, need: 0 });
+    for (let l = 1; l < 29; l++) expect(xpToNext(l + 1)).toBeGreaterThan(xpToNext(l));
   });
 
   it('keeps each animal\'s XP apart and survives a reload', () => {
@@ -119,9 +119,15 @@ describe('levelling', () => {
     expect(playableIds().every((id) => isUnlocked(id, 999, most))).toBe(true);
   });
 
-  it('perks touch only safety time and dive recharge', () => {
-    expect(perksAt(1)).toEqual({ mercySeconds: 0, cooldownScale: 1 });
-    expect(Object.keys(perksAt(20)).sort()).toEqual(['cooldownScale', 'mercySeconds']);
-    expect(perksAt(20).cooldownScale).toBeGreaterThanOrEqual(0.5);
+  it('keeps the two halves apart, and starts Swim from what version 1 had earned', () => {
+    localStorage.setItem('flappyseal_px_progress', '{"v":1,"xp":{"seal":500}}');
+    const swim = loadSave('swim');
+    expect(swim.xp.seal).toBe(500);
+    writeSave(swim, 'swim');
+    awardRun(swim, 'seal', run);
+    writeSave(swim, 'swim');
+    expect(loadSave('swim').xp.seal).toBe(575);
+    expect(loadSave('arcade').xp.seal).toBe(500);
+    expect(localStorage.getItem('flappyseal_px_progress')).toBe('{"v":1,"xp":{"seal":500}}');      // older versions still read this one
   });
 });

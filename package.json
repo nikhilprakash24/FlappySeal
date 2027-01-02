@@ -1,6 +1,6 @@
 {
   "name": "flappy-seal",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "description": "Underwater seal game with dual-control mechanics",
   "type": "module",
   "scripts": {

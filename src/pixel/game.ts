@@ -13,6 +13,7 @@ import { diveOf } from './goals';
 import { overlap, pose, rockContact, touches } from './hitbox';
 import { LEVELS, type Difficulty, type MapConfig, type PieceEntry, type Range, type Style } from './levels';
 import type { RunRecord } from './replay';
+import { NO_PERKS, perksOf, type Build, type Perks } from './upgrades';
 import type { Cue } from './sound';
 import { drawBoxes, drawBrick, drawDoubloon, drawFlow, drawHatch, drawPipe } from './themes';
 import { brickBox, mouthOf, nextDoor, Treasure, type Door } from './treasure';
@@ -45,7 +46,7 @@ export interface GameEvents {
 }
 
 /** What the animal's level adds to a run. */
-export interface RunPerks { mercySeconds: number; cooldownScale: number }
+export type RunPerks = Perks;
 /** Everything about the main map that waits while the animal is in another area. */
 interface Outside {
   map: MapConfig; tun: TunnelGen<Obstacle> | null; scroll: number; obstacles: (Obstacle & { piece?: string })[]; coins: Coin[];
@@ -265,7 +266,7 @@ export class Game {
   private script: RunRecord | null = null;
   private nextTap = 0;
   private ghost: Game | null = null;
-  private run = { seed: 0, animal: '', map: '', difficulty: '', dive: 0, style: 'arcade' as Style, taps: [] as [number, number][] };
+  private run = { seed: 0, animal: '', map: '', difficulty: '', dive: 0, style: 'arcade' as Style, build: [] as Build, taps: [] as [number, number][] };
   private ctx: Ctx;
   private events: GameEvents;
   private state: State = 'over';
@@ -280,7 +281,11 @@ export class Game {
   private phys = { gravity: 0, up: 0, down: 0, maxV: 0, drag: 1, climb: 0 };
   private dive!: Dive;
   private upWaiting = false;
-  private perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 };
+  private perks: RunPerks = NO_PERKS;
+  /** Lives a full set has in this run. */
+  private full = 1;
+  /** Colour of the bubbles. Looks only. */
+  trail = '#ffffff';
   private animalId: AnimalId = 'seal';
   private diffId = 'normal';
   private seed = 0;
@@ -363,7 +368,8 @@ export class Game {
 
   /** Sets up a run. With `animate` false nothing is scheduled, for stepping by hand in simulations. */
   start(animal: AnimalId, mapId: string, difficultyId: string, seed = (Math.random() * 2 ** 32) >>> 0, animate = true,
-    perks: RunPerks = { mercySeconds: 0, cooldownScale: 1 }, dive = 0, style: Style = 'arcade'): void {
+    build: Build = [], dive = 0, style: Style = 'arcade'): void {
+    const perks = perksOf(style, build);
     this.animalId = animal;
     this.diffId = difficultyId;
     this.seed = seed;
@@ -378,7 +384,7 @@ export class Game {
     this.style = style;
     this.holding = false;
     this.sinking = false;
-    this.nextHeart = LEVELS.swim.heart;
+    this.nextHeart = Math.round(LEVELS.swim.heart * (1 - perks.wind));
     this.rideSteps = 0;
     this.bonus = 0;
     this.cleared = 0;
@@ -388,7 +394,8 @@ export class Game {
     this.warp = 0;
     this.bubbles = [];
     this.art = animalArt(animal);
-    this.phys = animalPhysics(animal, style);
+    const phys = animalPhysics(animal, style);
+    this.phys = { ...phys, gravity: style === 'swim' ? phys.gravity : phys.gravity * (1 - perks.feather) };
     this.mapId = LEVELS.maps[mapId] ? mapId : Object.keys(LEVELS.maps)[0];
     this.map = mapFor(LEVELS.maps[this.mapId], style);
     const diff = LEVELS.difficulties[difficultyId] ?? LEVELS.difficulties.normal;
@@ -404,7 +411,7 @@ export class Game {
     this.passed = 0;
     this.camY = 0;
     this.tick = 0;
-    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', dive, style, taps: [] };
+    this.run = { seed, animal, map: this.mapId, difficulty: LEVELS.difficulties[difficultyId] ? difficultyId : 'normal', dive, style, build: [...build], taps: [] };
     if (this.tun) {
       this.tun.ensure(this.W + 200);
       this.y = this.tun.lane[this.px] - this.art.h / 2;
@@ -417,7 +424,8 @@ export class Game {
     this.speed = this.tun ? this.tun.speedAt(0) : this.gen.speedAt(0);
     this.score = 0;
     this.coinCount = 0;
-    this.lives = Math.max(1, Math.round(this.map.lives ?? 1));
+    this.full = Math.max(1, Math.round(this.map.lives ?? 1)) + perks.hearts;
+    this.lives = this.full;
     this.mercy = 0;
     this.dying = 0;
     this.inCurrent = 0;
@@ -456,24 +464,26 @@ export class Game {
 
   tally(): Haul { return { ...this.haul }; }
 
+  livesFull(): number { return this.full; }
+
   livesLeft(): number {
     return this.lives;
   }
 
   /** Plays a recorded run from its start. */
-  replay(run: RunRecord, perks: RunPerks, animate = true): void {
+  replay(run: RunRecord, animate = true): void {
     if (!LEVELS.maps[run.map].tunnel) this.resize(run.height, run.map);      // a tunnel is the same at any height
-    this.start(run.animal, run.map, run.difficulty, run.seed, animate, perks, run.dive, run.style);
+    this.start(run.animal, run.map, run.difficulty, run.seed, animate, run.build, run.dive, run.style);
     this.script = run;
   }
 
   /** Swims a recorded run beside this one, from the first tap. Call after `start`, with the same seed, map and animal. */
-  race(run: RunRecord, perks: RunPerks): void {
+  race(run: RunRecord): void {
     const none = (): void => { /* the ghost reports only its end */ };
     const ghost = new Game(document.createElement('canvas'), run.height, {
       onStart: none, onScore: none, onCoins: none, onLives: none, onGameOver: (score) => this.events.onGhostOver?.(score),
     });
-    ghost.replay(run, perks, false);
+    ghost.replay(run, false);
     this.ghost = ghost;
   }
 
@@ -572,10 +582,13 @@ export class Game {
     const mid = (at: number): number => ((tun.ceil[at] ?? 0) + (tun.floor[at] ?? 0)) / 2;
     const from = Math.max(0, x - 20);
     const slope = (mid(x + 20) - mid(from)) / (x + 20 - from);
-    this.y += Math.max(-w.carryMax, Math.min(w.carryMax, slope * this.speed * w.carry));
+    const share = Math.min(1, w.carry + this.perks.carry);
+    const most = w.carryMax * (w.carry > 0 ? share / w.carry : 1);
+    this.y += Math.max(-most, Math.min(most, slope * this.speed * share));
+    const thick = 1 + 2 * this.perks.carry;
     const { y, h } = this.art.hit;
-    const near = (gap: number): number => Math.max(0, 1 - Math.max(0, gap) / Math.max(1, w.cushion));
-    this.vy += w.cushionPush * (near(this.y + y - tun.ceil[x]) - near(tun.floor[x] - (this.y + y + h)));
+    const near = (gap: number): number => Math.max(0, 1 - Math.max(0, gap) / Math.max(1, w.cushion * thick));
+    this.vy += w.cushionPush * thick * (near(this.y + y - tun.ceil[x]) - near(tun.floor[x] - (this.y + y + h)));
   }
 
   /** Diving with a sinking current rides it. Returns the speed multiplier for this step. */
@@ -586,8 +599,8 @@ export class Game {
       this.ridden.add(c);
       this.haul.rides++;
       this.events.onCue?.('ride');
-      this.pops.push({ x: this.px + this.art.w, y: this.y - 8, life: 40, text: `+${LEVELS.ride.points}` });
-      this.reward('ride', LEVELS.ride.points);
+      this.pops.push({ x: this.px + this.art.w, y: this.y - 8, life: 40, text: `+${LEVELS.ride.points + this.perks.ride}` });
+      this.reward('ride', LEVELS.ride.points + this.perks.ride);
     }
     return LEVELS.ride.surge;
   }
@@ -689,9 +702,9 @@ export class Game {
       tr.bump(b, laneAt(b));
       this.haul.bricks++;
       this.events.onCue?.('brick');
-      this.pops.push({ x: b.x - s, y: b.y - 8, life: 36, text: `+${tr.cfg.brick.points}` });
+      this.pops.push({ x: b.x - s, y: b.y - 8, life: 36, text: `+${tr.cfg.brick.points + this.perks.fortune}` });
       for (const [vx, vy] of [[-0.6, -1], [0.5, -1.2], [-0.3, -0.5], [0.8, -0.6]]) this.chips.push({ x: b.x - s, y: b.y, vx, vy, life: 26 });
-      this.reward('brick', tr.cfg.brick.points);
+      this.reward('brick', tr.cfg.brick.points + this.perks.fortune);
       const below = this.y + this.art.hit.y + this.art.hit.h / 2 > b.y + 4;
       if (!this.dive.active) this.vy = below ? Math.max(this.vy, this.phys.down * tr.cfg.brick.bounce) : Math.min(this.vy, -this.phys.up * tr.cfg.brick.bounce);
     }
@@ -699,8 +712,8 @@ export class Game {
       if ((d.fly && d.fly.step < 10) || !overlap(grab, { x: d.x - s - 4, y: d.y - 4, w: 9, h: 9 })) return true;
       this.haul.doubloons++;
       this.events.onCue?.('doubloon');
-      this.pops.push({ x: d.x - s, y: d.y - 8, life: 44, text: `+${tr.cfg.doubloon.points}` });
-      this.reward('doubloon', tr.cfg.doubloon.points);
+      this.pops.push({ x: d.x - s, y: d.y - 8, life: 44, text: `+${tr.cfg.doubloon.points + this.perks.fortune}` });
+      this.reward('doubloon', tr.cfg.doubloon.points + this.perks.fortune);
       for (const k of [-4, 0, 4]) this.sparkles.push({ x: d.x - s + k, y: d.y - Math.abs(k), life: 18 });
       return false;
     });
@@ -726,8 +739,8 @@ export class Game {
     if (score !== this.score) this.events.onScore(this.score = score);
     const every = LEVELS.swim.heart;
     if (this.style !== 'swim' || every <= 0 || score < this.nextHeart) return;
-    this.nextHeart = score * 2;                          // each one costs twice the score, so hearts never make a run endless
-    if (this.lives >= (this.outside?.map ?? this.map).lives) return;
+    this.nextHeart = Math.round(score * (2 - this.perks.wind));                        // each one costs twice the score, so hearts never make a run endless
+    if (this.lives >= this.full) return;
     this.events.onLives(++this.lives);
     this.events.onCue?.('level');
     this.events.onBonus?.('heart', 0);
@@ -898,7 +911,7 @@ export class Game {
     }
     this.obstacles = this.obstacles.filter((o) => o.x + o.w > -4);
 
-    const reach = LEVELS.feel.coinReach;
+    const reach = LEVELS.feel.coinReach + this.perks.reach;
     const whole = this.art.hit;
     const grab: Rect = { x: this.px + whole.x - reach, y: this.y + whole.y - reach, w: whole.w + reach * 2, h: whole.h + reach * 2 };
     for (const coin of this.coins) coin.x -= v;
@@ -1031,7 +1044,7 @@ export class Game {
     }
     this.obstacles = this.obstacles.filter((o) => o.x + o.w > -4);
 
-    const reach = LEVELS.feel.coinReach;
+    const reach = LEVELS.feel.coinReach + this.perks.reach;
     const whole = this.art.hit;
     const grab: Rect = { x: this.px + whole.x - reach, y: this.y + whole.y - reach, w: whole.w + reach * 2, h: whole.h + reach * 2 };
     for (const coin of this.coins) coin.x -= v;
@@ -1143,7 +1156,8 @@ export class Game {
 
   private drawSwimmer(c: Ctx, frame: number, x: number, y: number): void {
     const d = this.dive;
-    for (const b of this.bubbles) { c.fillStyle = b.life > 8 ? 'rgba(255,255,255,.9)' : 'rgba(200,235,255,.5)'; const r = b.life > 11 ? 2 : 1; c.fillRect(Math.round(b.x), Math.round(b.y), r, r); }
+    for (const b of this.bubbles) { c.globalAlpha = b.life > 8 ? 0.9 : 0.5; c.fillStyle = this.trail; const r = b.life > 11 ? 2 : 1; c.fillRect(Math.round(b.x), Math.round(b.y), r, r); }
+    c.globalAlpha = 1;
     drawAnimal(c, this.art, frame, x, y, this.tilt, d.spec.spin === true && d.active && Math.floor(d.step / 4) % 2 === 1);
     if (!d.active && d.ready < 1) {                             // recharging: a thin bar that fills up
       c.fillStyle = '#05081a'; c.fillRect(x, y + this.art.h + 2, this.art.w, 2);

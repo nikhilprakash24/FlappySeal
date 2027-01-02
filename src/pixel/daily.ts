@@ -2,8 +2,9 @@
 
 import { playableIds } from './animals';
 import { LEVELS, mapIds, type Style } from './levels';
+import { noBuild, type Build } from './upgrades';
 
-export interface Daily { number: number; seed: number; map: string; animal: string; difficulty: string; level: number; dive: number; style: Style }
+export interface Daily { number: number; seed: number; map: string; animal: string; difficulty: string; level: number; dive: number; style: Style; build: Build }
 
 /** Day 1. */
 const FIRST = Date.UTC(2027, 0, 1);
@@ -23,6 +24,7 @@ export function dailyFor(date: Date): Daily {
     difficulty: 'normal',
     level: 1,
     dive: 0,
+    build: noBuild('swim'),
     style: 'swim',      // one mode, so everyone's scores compare
   };
 }

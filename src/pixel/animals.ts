@@ -33,12 +33,20 @@ export interface AnimalConfig {
   sprite?: { colors: Record<string, string>; rows: string[] };
 }
 
+/** One line in a half's upgrade list. `each` is added to the named effect per rank; `cost` has one price per rank. */
+export interface Upgrade {
+  id: string; name: string; text: string;
+  effect: 'mercySeconds' | 'cooldownScale' | 'hearts' | 'reach' | 'carry' | 'wind' | 'ride' | 'fortune' | 'feather';
+  each: number; cost: number[];
+}
 export interface Progression {
   xp: { perPoint: number; perCoin: number; perGrotto: number; perPortal?: number; perDoubloon?: number; difficulty: Record<string, number> };
   curve: { base: number; growth: number; maxLevel: number };
   /** Dive skill: what a run earns, and how much opens an animal's second dive. */
   skill: { perDiveCoin: number; perHatch: number; need: number };
-  perks: { mercySecondsPerLevel: number; cooldownCutPerLevel: number };
+  upgrades: Record<Style, Upgrade[]>;
+  /** Titles by level, and the colour of the bubbles they leave. */
+  ranks: { level: number; name: string; trail: string }[];
 }
 
 export interface AnimalFile {
@@ -58,6 +66,8 @@ function load(): AnimalFile {
       // numbers saved before second dives existed: keep them and fill in the rest
       const ours = shipped();
       file.progression.skill ??= ours.progression.skill;
+      file.progression.upgrades ??= ours.progression.upgrades;
+      file.progression.ranks ??= ours.progression.ranks;
       for (const [id, a] of Object.entries(file.animals)) if (!a.second && ours.animals[id]?.second) a.second = ours.animals[id].second;
       if (!animalProblems(file).length) return file;
     }

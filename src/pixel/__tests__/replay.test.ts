@@ -4,17 +4,24 @@ import { playableIds } from '../animals';
 import { dailyFor } from '../daily';
 import { botStep, Game, mulberry32 } from '../game';
 import { LEVELS, mapIds, type Style } from '../levels';
-import { perksAt } from '../progress';
+import { buy, noBuild, pointsAt, upgradesOf, type Build } from '../upgrades';
 import { decodeRun, encodeRun, type RunRecord } from '../replay';
 
 const make = (over: (score: number) => void, ghost?: (score: number) => void): Game =>
   new Game(document.createElement('canvas'), 170, { ...quiet, onGameOver: over, onGhostOver: ghost });
 
+/** Spends every point a level has, one upgrade after another. */
+function buildFor(style: Style, level: number): Build {
+  let b = noBuild(style);
+  for (let i = 0; i < pointsAt(level) * 2; i++) b = buy(style, b, level, i % upgradesOf(style).length);
+  return b;
+}
+
 /** A sloppy player's run, up to its end, after waiting `wait` steps before the first tap. */
 function record(map: string, animal: string, seed: number, level = 1, wait = 0, dive = 0, style: Style = 'arcade'): RunRecord {
   let over = false;
   const g = make(() => { over = true; });
-  g.start(animal, map, 'normal', seed, false, perksAt(level), dive, style);
+  g.start(animal, map, 'normal', seed, false, buildFor(style, level), dive, style);
   for (let i = 0; i < wait; i++) g.step();
   const skill = { miss: 0.7, err: 16, rnd: mulberry32(seed + 9) };
   for (let i = 0; i < 60 * 90 && !over; i++) { if (i < 60 * 25) botStep(g, skill); g.step(); }      // then it stops swimming
@@ -24,7 +31,7 @@ function record(map: string, animal: string, seed: number, level = 1, wait = 0, 
 function playBack(run: RunRecord): { score: number; steps: number } {
   let score = -1;
   const g = make((n) => { score = n; });
-  g.replay(run, perksAt(run.level), false);
+  g.replay(run, false);
   for (let i = 0; i < run.steps + 400 && score < 0; i++) g.step();
   return { score, steps: g.lastRun().steps };
 }
@@ -35,7 +42,7 @@ describe('replays', () => {
       for (const seed of [i + 1, i + 50]) {
         const run = record(map, playableIds()[(i + seed) % playableIds().length], seed, 1 + (i % 6), 0, seed > 49 ? 1 : 0);
         const back = decodeRun(encodeRun(run));
-        expect(back, map).toMatchObject({ seed: run.seed, dive: seed > 49 ? 1 : 0, taps: run.taps, score: run.score });
+        expect(back, map).toMatchObject({ seed: run.seed, dive: seed > 49 ? 1 : 0, taps: run.taps, score: run.score, build: run.build });
         expect(playBack(back as RunRecord), map).toEqual({ score: run.score, steps: run.steps });
       }
     });
@@ -49,7 +56,7 @@ describe('replays', () => {
       let over = false;
       const g = make(() => { over = true; });
       const rnd = mulberry32(map.length * 31);
-      g.start('dolphin', map, 'easy', 7, false, perksAt(3), 1, 'swim');
+      g.start('dolphin', map, 'easy', 7, false, buildFor('swim', 3), 1, 'swim');
       for (let i = 0; i < 60 * 60 && !over; i++) {
         if (g.debugState().warping) { if (rnd() < 0.2) g.tap('up'); if (rnd() < 0.2) g.release(); } else if (i < 60 * 40) botStep(g);
         g.step();
@@ -63,7 +70,7 @@ describe('replays', () => {
       // the player's own taps and releases never reach a replay
       let score = -1;
       const again = make((n) => { score = n; });
-      again.replay(back, perksAt(3), false);
+      again.replay(back, false);
       for (let i = 0; i < run.steps + 400 && score < 0; i++) { if (i % 7 === 0) again.release(); again.step(); }
       expect([score, again.lastRun().steps], map).toEqual([run.score, run.steps]);
     }
@@ -84,8 +91,8 @@ describe('replays', () => {
     let ghost = -1;
     let score = -1;
     const g = make((n) => { score = n; }, (n) => { ghost = n; });
-    g.replay(mine, perksAt(1), false);
-    g.race(run, perksAt(1));
+    g.replay(mine, false);
+    g.race(run);
     for (let i = 0; i < run.steps + 400; i++) { g.step(); if (i % 30 === 0) g.render(); }
     expect(ghost).toBe(run.score);
     expect(score).toBe(mine.score);
@@ -95,7 +102,7 @@ describe('replays', () => {
     const run = record('cave', 'seal', 3);
     let score = -1;
     const g = make((n) => { score = n; });
-    g.replay(run, perksAt(1), false);
+    g.replay(run, false);
     for (let i = 0; i < run.steps + 400; i++) { g.tap('up'); g.step(); }
     expect(score).toBe(run.score);
   });

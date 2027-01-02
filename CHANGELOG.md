@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0 (2027-01-02)
+
+The game is now two halves, and levels do something. High scores and levels carry over: both halves start from what you had.
+
+- **Two halves:** Swim and Arcade each have their own home, look, levels, goals, second dives and high score. Animals you open are open in both.
+- **Upgrades:** every level gives a point to spend. Six upgrades in each half, such as an extra heart, Deep Glide, Second Wind and Light Body. There are never enough points for all of them, and you can take them back for free.
+- **Levels go to 30,** with seven titles and bubbles in their colour.
+- **Fair where it counts:** the daily cave is swum without upgrades, and a challenge link carries the sender's.
+- The small bonuses levels used to give (safe time, dive recharge) are now upgrades you choose.
+- Challenge links made with 1.x still open in the version that made them.
+
 ## 1.3.0 (2027-01-02)
 
 Swim is now the main way to play, and much easier on the hands. Progress, levels and high scores carry over.

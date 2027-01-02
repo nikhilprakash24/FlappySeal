@@ -1,17 +1,17 @@
 /**
- * Levelling, first version: runs earn XP for the animal that swam them.
+ * Levels: runs earn XP for the animal that swam them, in the half of the game it was swum in.
  *
- * Levels never change speed, climb or hitboxes, so a tunnel is as fair at level 1 as at level 20 and
- * scores stay comparable. docs/PROGRESSION.md describes this and the full system planned on top of it.
+ * Each level gives a point to spend on upgrades (upgrades.ts). docs/PROGRESSION.md describes both.
  */
 
 import { ROSTER, animal, playableIds, type AnimalId } from './animals';
+import type { Style } from './levels';
 
 export interface Save { v: 1; xp: Record<AnimalId, number> }
 export interface RunResult { score: number; coins: number; grottoes: number; difficulty: string; portals?: number; doubloons?: number }
-export interface Perks { mercySeconds: number; cooldownScale: number }
 
-const KEY = 'flappyseal_px_progress';
+/** Arcade keeps the place version 1 used, so it carries on from there. */
+const keyOf = (style: Style): string => (style === 'swim' ? 'flappyseal_px_progress_swim' : 'flappyseal_px_progress');
 
 /** XP needed to go from `level` to the next one. */
 export function xpToNext(level: number): number {
@@ -32,21 +32,17 @@ export function xpForRun(run: RunResult): number {
   return Math.round((run.score * x.perPoint + run.coins * x.perCoin + run.grottoes * x.perGrotto + (run.portals ?? 0) * (x.perPortal ?? 0) + (run.doubloons ?? 0) * (x.perDoubloon ?? 0)) * (x.difficulty[run.difficulty] ?? 1));
 }
 
-export function perksAt(level: number): Perks {
-  const p = ROSTER.progression.perks;
-  return { mercySeconds: (level - 1) * p.mercySecondsPerLevel, cooldownScale: Math.max(0.5, 1 - (level - 1) * p.cooldownCutPerLevel) };
-}
-
-export function loadSave(): Save {
+/** The first time Swim is opened it starts from what version 1 had earned, when both halves shared it. */
+export function loadSave(style: Style = 'arcade'): Save {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Save | null;
+    const s = JSON.parse(localStorage.getItem(keyOf(style)) ?? localStorage.getItem(keyOf('arcade')) ?? 'null') as Save | null;
     if (s?.v === 1 && s.xp && typeof s.xp === 'object') {
       return { v: 1, xp: Object.fromEntries(Object.entries(s.xp).filter(([, n]) => Number.isFinite(n) && n >= 0)) };
     }
   } catch { /* no storage, or damaged: start fresh */ }
   return { v: 1, xp: {} };
 }
-export function writeSave(s: Save): void { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ } }
+export function writeSave(s: Save, style: Style = 'arcade'): void { try { localStorage.setItem(keyOf(style), JSON.stringify(s)); } catch { /* storage unavailable */ } }
 
 export const levelOf = (s: Save, id: AnimalId): number => levelFor(s.xp[id] ?? 0).level;
 /** Sum of all animal levels, which later animals ask for. An animal never played counts as 0. */
